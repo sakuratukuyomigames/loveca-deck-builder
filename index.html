@@ -98,6 +98,14 @@
   <option value="メンバー">メンバー</option>
   <option value="ライブ">ライブ</option>
 </select>
+<select id="series-filter">
+  <option value="">すべてのシリーズ</option>
+  <option value="PL!-">μ's</option>
+  <option value="PL!S-">Aqours</option>
+  <option value="PL!N-">虹ヶ咲</option>
+  <option value="PL!SP-">Liella!</option>
+  <option value="PL!HS-">蓮ノ空</option>
+</select>
 <select id="unit-filter">
   <option value="">すべてのユニット</option>
   <option value="Printemps">Printemps</option>
@@ -323,8 +331,12 @@ const selectedBlade = document.getElementById("blade-filter").value;
   
 const selectedHeartCount =
   Number(document.getElementById("heart-count-filter").value);
-
+const selectedSeries = document.getElementById("series-filter").value;
 const filtered = allCards.filter(card => {
+  if (selectedSeries !== "" &&
+    !String(card.card_number || "").startsWith(selectedSeries)) {
+  return false;
+}
   const selectedUnit = document.getElementById("unit-filter").value;
 
 if (selectedUnit !== "" &&
@@ -471,6 +483,8 @@ element.addEventListener("click", () => {
     
 document.getElementById("cost-filter").addEventListener("change", renderCards);
 document.getElementById("unit-filter")
+  .addEventListener("change", renderCards);
+document.getElementById("series-filter")
   .addEventListener("change", renderCards);
 document.getElementById("blade-filter")
   .addEventListener("change", renderCards);
