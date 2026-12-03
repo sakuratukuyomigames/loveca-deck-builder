@@ -176,6 +176,7 @@ def main():
                 with urlopen(detail_request, timeout=20) as detail_response:
                     detail_card = json.load(detail_response)["card"]
                 print("BLADE HEART CHECK:", sample["id"], detail_card.get("blade_heart"))
+                print("LIST BLADE HEART:", sample.get("blade_heart"))
             groups = [
                 name for name, ids in unit_map.items()
                 if sample["id"] in ids
