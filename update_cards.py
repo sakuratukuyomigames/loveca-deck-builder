@@ -188,7 +188,7 @@ def main():
                 "image_url": sample.get("picture"),
                 "colors": {"raw": sample.get("color")},
                 "hearts": {"raw": sample.get("heart")},
-                "blade_hearts": {"raw": sample.get("attack")},
+                "blade_hearts": {"raw": detail_card.get("blade_heart") if sample["id"] == 2759 else sample.get("attack")},
                 "blade": int(sample["attack"]) if str(sample.get("attack", "")).isdigit() else None,
                 "effect_text": sample.get("text"),
                 "cost": int(sample["cost"]) if str(sample.get("cost", "")).isdigit() else None,
