@@ -169,6 +169,12 @@ def main():
 
         converted_cards = []
         for sample in all_cards:
+            if sample["id"] == 2759:
+                detail_url = f"https://llofficial-cardgame.com/manage/card-list-user/detail?id={sample['id']}"
+                detail_request = Request(detail_url, headers={"User-Agent": "Mozilla/5.0"})
+                with urlopen(detail_request, timeout=20) as detail_response:
+                   detail_card = json.load(detail_response)["card"]
+                print("BLADE HEART CHECK:", detail_card.get("blade_heart"))
             groups = [
                 name for name, ids in unit_map.items()
                 if sample["id"] in ids
