@@ -113,7 +113,9 @@ def main():
                     print(f"Page {page}/{total_pages}: {len(all_cards)} cards")
 
             print("TOTAL CARDS FETCHED:", len(all_cards))
-            for card in all_cards[:5]:
+            for card in all_cards:
+                if card.get("card_number") != "PL!-pb2-000-R":
+                    continue
                 print("RAW CARD CHECK:", json.dumps(card, ensure_ascii=False))
             def fetch_unit_ids(work_title, unit_name):
                 unit_ids = set()
