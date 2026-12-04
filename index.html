@@ -315,31 +315,65 @@ list.append(item);
 
   }
 }
-const imageTestButton = document.createElement("button");
-imageTestButton.textContent = "画像出力テスト";
-document.getElementById("deck-list").before(imageTestButton);
+const imageButton = document.createElement("button");
+imageButton.textContent = "デッキ画像表示";
+document.getElementById("deck-list").before(imageButton);
 
-imageTestButton.addEventListener("click", async () => {
+imageButton.addEventListener("click", () => {
   if (!deck.length) {
     alert("カードをデッキに追加してください");
     return;
   }
 
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (deck[0].image_url || "").trim();
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed;inset:0;background:white;z-index:99999;overflow:auto;padding:8px;box-sizing:border-box;";
 
-  try {
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    canvas.getContext("2d").drawImage(img, 0, 0);
-    canvas.toDataURL("image/png");
-    alert("画像出力テスト成功");
-  } catch (error) {
-    alert("画像出力テスト失敗：" + error.message);
+  const close = document.createElement("button");
+  close.textContent = "閉じる";
+  close.onclick = () => overlay.remove();
+  overlay.append(close);
+
+  const title = document.createElement("h3");
+  title.textContent = deckNameInput.value || "デッキレシピ";
+  title.style.textAlign = "center";
+  overlay.append(title);
+
+  const total = document.createElement("div");
+  total.textContent = "合計 " + deck.length + "枚";
+  total.style.textAlign = "center";
+  overlay.append(total);
+
+  const counts = new Map();
+
+  for (const card of deck) {
+    const key = card.card_number;
+    if (!counts.has(key)) {
+      counts.set(key, { card, count: 0 });
+    }
+    counts.get(key).count++;
   }
+
+  const grid = document.createElement("div");
+  grid.style.cssText = "display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:10px;";
+
+  for (const { card, count } of counts.values()) {
+    const item = document.createElement("div");
+    item.style.cssText = "position:relative;align-self:start;";
+
+    const img = document.createElement("img");
+    img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (card.image_url || "").trim();
+    img.style.cssText = "width:100%;height:auto;display:block;border-radius:4px;";
+
+    const badge = document.createElement("span");
+    badge.textContent = "×" + count;
+    badge.style.cssText = "position:absolute;right:0;bottom:0;background:rgba(0,0,0,0.85);color:white;padding:2px 6px;font-weight:bold;border-radius:4px;";
+
+    item.append(img, badge);
+    grid.append(item);
+  }
+
+  overlay.append(grid);
+  document.body.append(overlay);
 });
     function renderCards() {
       const keyword = document.getElementById("search")
