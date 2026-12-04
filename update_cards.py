@@ -166,7 +166,7 @@ def main():
             ids = fetch_unit_ids(work_title, unit_name)
             unit_map[unit_name] = ids
             print(unit_name, "IDS:", len(ids))
-
+        blade_heart_cache = {}
         converted_cards = []
         for sample in all_cards:
             detail_card = {}
@@ -191,7 +191,7 @@ def main():
                 "image_url": sample.get("picture"),
                 "colors": {"raw": sample.get("color")},
                 "hearts": {"raw": sample.get("heart")},
-                "blade_hearts": {"raw": detail_card.get("blade_heart") if detail_card else sample.get("attack")},
+                "blade_hearts": {"raw": detail_card.get("blade_heart"), "verified": "blade_heart" in detail_card},
                 "blade": int(sample["attack"]) if str(sample.get("attack", "")).isdigit() else None,
                 "effect_text": sample.get("text"),
                 "cost": int(sample["cost"]) if str(sample.get("cost", "")).isdigit() else None,
