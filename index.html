@@ -315,7 +315,32 @@ list.append(item);
 
   }
 }
+const imageTestButton = document.createElement("button");
+imageTestButton.textContent = "画像出力テスト";
+document.getElementById("deck-list").before(imageTestButton);
 
+imageTestButton.addEventListener("click", async () => {
+  if (!deck.length) {
+    alert("カードをデッキに追加してください");
+    return;
+  }
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (deck[0].image_url || "").trim();
+
+  try {
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    canvas.toDataURL("image/png");
+    alert("画像出力テスト成功");
+  } catch (error) {
+    alert("画像出力テスト失敗：" + error.message);
+  }
+});
     function renderCards() {
       const keyword = document.getElementById("search")
   .value.trim().toLowerCase();
