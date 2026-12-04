@@ -186,10 +186,15 @@ def main():
                 if isinstance(value, dict) and value.get("verified") is True and value.get("raw") is not None:
                     blade_heart_cache[row["card_number"]] = value["raw"]
             cache_offset += len(cache_rows)
+        detail_count = 0
         converted_cards = []
         for sample in all_cards:
+            card_number = sample.get("card_number")
             detail_card = {}
-            if len(converted_cards) < 10 or sample["id"] == 2759:
+            if card_number in blade_heart_cache:
+                detail_card = {"blade_heart": blade_heart_cache[card_number]}
+            elif detail_count < 100:
+                detail_count += 1
                 detail_url = f"https://llofficial-cardgame.com/manage/card-list-user/detail?id={sample['id']}"
                 detail_request = Request(detail_url, headers={"User-Agent": "Mozilla/5.0"})
                 with urlopen(detail_request, timeout=20) as detail_response:
