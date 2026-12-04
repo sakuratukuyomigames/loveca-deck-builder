@@ -167,6 +167,25 @@ def main():
             unit_map[unit_name] = ids
             print(unit_name, "IDS:", len(ids))
         blade_heart_cache = {}
+        cache_offset = 0
+        while True:
+            cache_url = SUPABASE_URL.rstrip("/") + f"/rest/v1/cards?select=card_number,blade_hearts&order=card_number.asc&limit=500&offset={cache_offset}"
+            cache_request = Request(
+                cache_url,
+                headers={
+                    "apikey": SUPABASE_KEY,
+                    "Authorization": "Bearer " + SUPABASE_KEY
+                }
+            )
+            with urlopen(cache_request, timeout=30) as response:
+                cache_rows = json.load(response)
+            if not cache_rows:
+                break
+            for row in cache_rows:
+                value = row.get("blade_hearts")
+                if isinstance(value, dict) and value.get("verified") is True and value.get("raw") is not None:
+                    blade_heart_cache[row["card_number"]] = value["raw"]
+            cache_offset += len(cache_rows)
         converted_cards = []
         for sample in all_cards:
             detail_card = {}
