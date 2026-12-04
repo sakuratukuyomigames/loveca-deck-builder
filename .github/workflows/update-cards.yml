@@ -3,7 +3,7 @@ name: Update Loveca Cards
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 18 * * *'
+      - cron: '15 */3 * * *'
 
 permissions:
   contents: read
