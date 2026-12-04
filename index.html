@@ -353,26 +353,55 @@ imageButton.addEventListener("click", () => {
     counts.get(key).count++;
   }
 
-  const grid = document.createElement("div");
-  grid.style.cssText = "display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:10px;";
+    const entries = [...counts.values()];
 
-  for (const { card, count } of counts.values()) {
-    const item = document.createElement("div");
-    item.style.cssText = "position:relative;align-self:start;";
+  const isLive = ({ card }) =>
+    /ライブ|live/i.test(
+      String(card.card_kind || card.kind || "")
+    );
 
-    const img = document.createElement("img");
-    img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (card.image_url || "").trim();
-    img.style.cssText = "width:100%;height:auto;display:block;border-radius:4px;";
+  const members = entries
+    .filter(entry => !isLive(entry))
+    .sort((a, b) =>
+      Number(a.card.cost || 0) -
+      Number(b.card.cost || 0)
+    );
 
-    const badge = document.createElement("span");
-    badge.textContent = "×" + count;
-    badge.style.cssText = "position:absolute;right:0;bottom:0;background:rgba(0,0,0,0.85);color:white;padding:2px 6px;font-weight:bold;border-radius:4px;";
+  const lives = entries.filter(isLive);
 
-    item.append(img, badge);
-    grid.append(item);
+  function createSection(label, cards, columns) {
+    const heading = document.createElement("div");
+    const amount = cards.reduce(
+      (sum, entry) => sum + entry.count, 0
+    );
+
+    heading.textContent = label + "（" + amount + "枚）";
+    heading.style.cssText = "font-size:14px;font-weight:bold;margin:8px 0 4px;";
+
+    const grid = document.createElement("div");
+    grid.style.cssText = `display:grid;grid-template-columns:repeat(${columns},minmax(0,1fr));gap:4px;`;
+
+    for (const { card, count } of cards) {
+      const item = document.createElement("div");
+      item.style.cssText = "position:relative;align-self:start;";
+
+      const img = document.createElement("img");
+      img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (card.image_url || "").trim();
+      img.style.cssText = "width:100%;height:auto;display:block;border-radius:3px;";
+
+      const badge = document.createElement("span");
+      badge.textContent = "×" + count;
+      badge.style.cssText = "position:absolute;right:0;bottom:0;background:rgba(0,0,0,0.85);color:white;padding:1px 4px;font-size:12px;font-weight:bold;border-radius:3px;";
+
+      item.append(img, badge);
+      grid.append(item);
+    }
+
+    overlay.append(heading, grid);
   }
 
-  overlay.append(grid);
+  createSection("メンバー", members, 5);
+  createSection("ライブ", lives, 4);
   document.body.append(overlay);
 });
     function renderCards() {
