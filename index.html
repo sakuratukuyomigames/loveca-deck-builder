@@ -264,7 +264,27 @@ function renderDeck() {
   const list = document.getElementById("deck-list");
   const title = document.querySelector("#deck-section h2");
 
-  title.textContent = `現在のデッキ (${deck.length}枚)`;
+  const memberCount = deck.filter(
+  c => c.card_type === "メンバー"
+).length;
+
+const liveCount = deck.filter(
+  c => c.card_type === "ライブ"
+).length;
+
+const energyCount = deck.filter(
+  c => c.card_type === "エネルギー"
+).length;
+
+title.textContent =
+  `メインデッキ（${memberCount + liveCount}/60枚）`;
+
+title.style.whiteSpace = "pre-line";
+
+title.textContent +=
+  `\nメンバー：${memberCount}/48枚` +
+  `\nライブ：${liveCount}/12枚` +
+  `\nエネルギー：${energyCount}/12枚`;
 renderDeckStats();
 list.replaceChildren();
 
