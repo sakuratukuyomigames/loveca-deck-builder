@@ -598,7 +598,7 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
         const element = document.createElement("div");
         element.className = "card";
 element.addEventListener("click", () => {
-  addToDeck(card);
+  showCardDetail(card);
 });
         const number = document.createElement("div");
         number.className = "number";
@@ -828,7 +828,35 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 document.getElementById("heart-count-filter").addEventListener("change", renderCards);
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
+function showCardDetail(card) {
+  const modal = document.createElement("div");
 
+  modal.style.cssText =
+    "position:fixed;inset:0;background:#fff;z-index:9999;overflow:auto;padding:16px;";
+
+  const close = document.createElement("button");
+  close.textContent = "← 戻る";
+  close.onclick = () => modal.remove();
+
+  const title = document.createElement("h2");
+  title.textContent = card.name;
+
+  const image = document.createElement("img");
+  image.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + card.image_url;
+  image.style.cssText =
+    "width:60%;max-width:240px;display:block;margin:16px auto;";
+
+  const info = document.createElement("div");
+  info.style.whiteSpace = "pre-wrap";
+  info.textContent =
+    "カード番号：" + card.card_number +
+    "\n種類：" + card.card_type +
+    "\nコスト：" + (card.cost ?? "-") +
+    "\nレアリティ：" + (card.rarity ?? "-");
+
+  modal.append(close, title, image, info);
+  document.body.append(modal);
+}
 </script>
 </body>
 </html>
