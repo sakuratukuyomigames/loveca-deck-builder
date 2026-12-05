@@ -357,19 +357,20 @@ imageButton.addEventListener("click", () => {
     const entries = [...counts.values()];
 
   const isLive = ({ card }) =>
-    /ライブ|live/i.test(
-      String(card.card_type || "")
-    );
+  String(card.card_type || "") === "ライブ";
 
-  const members = entries
-    .filter(entry => !isLive(entry))
-    .sort((a, b) =>
-      Number(a.card.cost || 0) -
-      Number(b.card.cost || 0)
-    );
+const isEnergy = ({ card }) =>
+  String(card.card_type || "") === "エネルギー";
 
-  const lives = entries.filter(isLive);
+const members = entries
+  .filter(entry => !isLive(entry) && !isEnergy(entry))
+  .sort((a, b) =>
+    Number(a.card.cost || 0) -
+    Number(b.card.cost || 0)
+  );
 
+const lives = entries.filter(isLive);
+const energies = entries.filter(isEnergy);
   function createSection(label, cards, columns) {
     const heading = document.createElement("div");
     const amount = cards.reduce(
@@ -403,6 +404,7 @@ imageButton.addEventListener("click", () => {
 
   createSection("メンバー", members, 5);
   createSection("ライブ", lives, 4);
+  createSection("エネルギー", energies, 6);
   document.body.append(overlay);
 });
     function renderCards() {
