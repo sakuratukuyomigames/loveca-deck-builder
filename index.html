@@ -216,19 +216,35 @@ function loadDeck() {
 }
 
 function addToDeck(card) {
+  const type = card.card_type;
+
+  const limits = {
+    "メンバー": 48,
+    "ライブ": 12,
+    "エネルギー": 12
+  };
+
+  const typeCount = deck.filter(
+    c => c.card_type === type
+  ).length;
+
+  if (typeCount >= limits[type]) {
+    alert(type + "は" + limits[type] + "枚までです");
+    return;
+  }
+
   const count = deck.filter(
     c => c.card_number === card.card_number
   ).length;
 
-  if (count >= 4) {
+  if (type !== "エネルギー" && count >= 4) {
     alert("同じカードは4枚までです");
     return;
   }
 
-  
-deck.push(card);
-saveDeck();
-renderDeck();
+  deck.push(card);
+  saveDeck();
+  renderDeck();
 }
 function renderDeckStats() {
   const colors = ["赤", "黄", "緑", "青", "紫", "桃"];
