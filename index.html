@@ -67,7 +67,15 @@
 <body>
   <header>ラブカ デッキビルダー</header>
   <main>
-    
+    <div style="display:flex;gap:8px;margin:16px 0;">
+  <button id="show-search" style="flex:1;padding:12px;">
+    カード検索
+  </button>
+  <button id="show-deck" style="flex:1;padding:12px;">
+    デッキ編集
+  </button>
+</div>
+<div id="deck-page">
 <div style="margin: 16px 0;">
   <input
     id="deck-name"
@@ -91,7 +99,8 @@
   <h2>現在のデッキ（0枚）</h2>
   <div id="deck-list"></div>
 </section>
-<hr>
+</div>
+<div id="search-page">
 
 <select id="kind-filter">
   <option value="">すべての種類</option>
@@ -189,8 +198,9 @@
 
     <input id="search" placeholder="カード名・カード番号で検索">
     <div id="status">カードデータの接続設定待ち</div>
-    <div id="cards"></div>
-  </main>
+ <div id="cards"></div>
+</div>
+</main>
 
   <script>
     const SUPABASE_URL = "https://gsukwasgetofxdiysdsu.supabase.co";
@@ -198,7 +208,25 @@
 
     let allCards = [];
 let deck = [];
+function showPage(page) {
+  document.getElementById("search-page").style.display =
+    page === "search" ? "block" : "none";
 
+  document.getElementById("deck-page").style.display =
+    page === "deck" ? "block" : "none";
+
+  window.scrollTo(0, 0);
+}
+
+document.getElementById("show-search").addEventListener("click", () => {
+  showPage("search");
+});
+
+document.getElementById("show-deck").addEventListener("click", () => {
+  showPage("deck");
+});
+
+showPage("search");
 function saveDeck() {
   localStorage.setItem(
     "loveca-deck",
