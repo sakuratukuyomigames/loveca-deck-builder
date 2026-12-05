@@ -357,7 +357,7 @@ imageButton.addEventListener("click", () => {
 
   const isLive = ({ card }) =>
     /ライブ|live/i.test(
-      String(card.card_kind || card.kind || "")
+      String(card.card_type || "")
     );
 
   const members = entries
