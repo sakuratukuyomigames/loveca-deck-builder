@@ -854,7 +854,69 @@ function showCardDetail(card) {
     "\nコスト：" + (card.cost ?? "-") +
     "\nレアリティ：" + (card.rarity ?? "-");
 
-  modal.append(close, title, image, info);
+  const quantity = document.createElement("div");
+quantity.style.cssText =
+  "margin-top:24px;padding:16px 0;border-top:2px solid #ec4899;";
+
+const max = card.card_type === "エネルギー" ? 12 : 4;
+
+function updateQuantity() {
+  quantity.replaceChildren();
+
+  const current = deck.filter(
+    c => c.card_number === card.card_number
+  ).length;
+
+  const label = document.createElement("h3");
+  label.textContent = "デッキ採用枚数：" + current + "/" + max;
+  quantity.append(label);
+
+  const buttons = document.createElement("div");
+  buttons.style.cssText =
+    "display:grid;grid-template-columns:repeat(5,1fr);gap:6px;";
+
+  for (let i = 0; i <= max; i++) {
+    const btn = document.createElement("button");
+    btn.textContent = i;
+    btn.style.cssText =
+      "padding:14px 0;font-size:18px;border:1px solid #ccc;border-radius:6px;";
+
+    btn.style.background =
+      i === current ? "#ec4899" : "#f3f4f6";
+
+    btn.style.color =
+      i === current ? "#fff" : "#333";
+
+    btn.onclick = () => {
+      if (i > current) {
+        for (let j = current; j < i; j++) {
+          const before = deck.length;
+          addToDeck(card);
+          if (deck.length === before) break;
+        }
+      } else {
+        for (let j = current; j > i; j--) {
+          const index = deck.findIndex(
+            c => c.card_number === card.card_number
+          );
+          if (index !== -1) deck.splice(index, 1);
+        }
+        saveDeck();
+        renderDeck();
+      }
+
+      updateQuantity();
+    };
+
+    buttons.append(btn);
+  }
+
+  quantity.append(buttons);
+}
+
+updateQuantity();
+
+modal.append(close, title, image, info, quantity);
   document.body.append(modal);
 }
 </script>
