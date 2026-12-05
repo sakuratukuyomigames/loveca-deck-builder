@@ -298,7 +298,40 @@ list.replaceChildren();
     counts.get(key).count++;
   }
 
-  for (const { card, count } of counts.values()) {
+  const typeOrder = ["メンバー", "ライブ", "エネルギー"];
+
+const sortedEntries = [...counts.values()].sort((a, b) => {
+  const diff =
+    typeOrder.indexOf(a.card.card_type) -
+    typeOrder.indexOf(b.card.card_type);
+
+  if (diff !== 0) return diff;
+
+  return Number(a.card.cost || 0) -
+    Number(b.card.cost || 0);
+});
+
+let previousType = null;
+
+for (const { card, count } of sortedEntries) {
+  const currentType = card.card_type;
+
+  if (currentType !== previousType) {
+    const heading = document.createElement("h3");
+
+    const amount = deck.filter(
+      c => c.card_type === currentType
+    ).length;
+
+    heading.textContent =
+      `${currentType}（${amount}枚）`;
+
+    heading.style.cssText =
+      "border-bottom:2px solid #ec4899;padding:8px 0;margin-top:20px;";
+
+    list.append(heading);
+    previousType = currentType;
+  }
     const item = document.createElement("div");
     
 const image = document.createElement("img");
