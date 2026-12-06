@@ -390,7 +390,10 @@ image.style.height = "auto";
 image.style.display = "block";
 image.style.borderRadius = "6px";
 image.style.marginBottom = "6px";
-
+image.style.cursor = "pointer";
+image.addEventListener("click", () => {
+  showCardDetail(card);
+});
 item.append(image);
 item.append(document.createTextNode(`${card.name} × ${count}枚 `));
 item.style.padding = "8px 0";
