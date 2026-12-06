@@ -551,10 +551,25 @@ saveButton.onclick = async () => {
       }
     });
 
-    const link = document.createElement("a");
-    link.download = (deckNameInput.value || "デッキ") + ".png";
-    link.href = canvas.toDataURL("image/png");
-    link.click();
+    const blob = await new Promise(resolve =>
+  canvas.toBlob(resolve, "image/png")
+);
+
+const file = new File(
+  [blob],
+  (deckNameInput.value || "デッキ") + ".png",
+  { type: "image/png" }
+);
+
+if (navigator.canShare?.({ files: [file] })) {
+  await navigator.share({ files: [file] });
+} else {
+  const preview = document.createElement("img");
+  preview.src = canvas.toDataURL("image/png");
+  preview.style.width = "100%";
+  overlay.replaceChildren(close, preview);
+  alert("画像を長押しして写真に保存してください");
+}
   } catch (error) {
     alert("画像の保存に失敗しました");
   }
