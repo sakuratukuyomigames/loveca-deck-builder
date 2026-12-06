@@ -503,6 +503,7 @@ const energies = entries.filter(isEnergy);
       item.style.cssText = "position:relative;align-self:start;";
 
       const img = document.createElement("img");
+      img.crossOrigin = "anonymous";
       img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (card.image_url || "").trim();
       img.style.cssText = "width:100%;height:auto;display:block;border-radius:3px;";
 
