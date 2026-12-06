@@ -416,27 +416,17 @@ image.addEventListener("click", () => {
   showCardDetail(card);
 });
 item.append(image);
-item.append(document.createTextNode(`${card.name} × ${count}枚 `));
-item.style.padding = "8px 0";
+item.style.padding = "0";
+item.style.position = "relative";
+item.style.alignSelf = "start";
+image.style.marginBottom = "0";
 
-const removeButton = document.createElement("button");
-removeButton.textContent = "− 1枚";
-removeButton.style.marginLeft = "12px";
-removeButton.style.padding = "6px 12px";
+const badge = document.createElement("span");
+badge.textContent = "×" + count;
+badge.style.cssText =
+  "position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,0.85);color:white;font-size:16px;font-weight:bold;padding:3px 8px;border-radius:5px;pointer-events:none;";
 
-removeButton.addEventListener("click", () => {
-  const index = deck.findIndex(
-    c => c.card_number === card.card_number
-  );
-
-  if (index !== -1) {
-    deck.splice(index, 1);
-    saveDeck();
-    renderDeck();
-  }
-});
-
-item.append(removeButton);
+item.append(badge);
 list.append(item);
 
   }
