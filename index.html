@@ -521,6 +521,44 @@ const energies = entries.filter(isEnergy);
   createSection("ライブ", lives, 4);
   createSection("エネルギー", energies, 6);
   document.body.append(overlay);
+  const saveButton = document.createElement("button");
+saveButton.textContent = "画像を保存";
+saveButton.style.marginLeft = "8px";
+close.after(saveButton);
+
+saveButton.onclick = async () => {
+  try {
+    if (!window.html2canvas) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+      });
+    }
+
+    const canvas = await html2canvas(overlay, {
+      useCORS: true,
+      scale: 2,
+      backgroundColor: "#ffffff",
+      height: overlay.scrollHeight,
+      onclone: (doc, cloned) => {
+        cloned.style.height = "auto";
+        cloned.style.overflow = "visible";
+        cloned.style.position = "absolute";
+        cloned.querySelectorAll("button").forEach(b => b.remove());
+      }
+    });
+
+    const link = document.createElement("a");
+    link.download = (deckNameInput.value || "デッキ") + ".png";
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  } catch (error) {
+    alert("画像の保存に失敗しました");
+  }
+};
 });
     function renderCards() {
       const keyword = document.getElementById("search")
