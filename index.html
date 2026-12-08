@@ -994,128 +994,83 @@ updateQuantity();
 modal.append(close, title, image, info, quantity);
   document.body.append(modal);
 }
-const decklogBox = document.createElement("div");
-decklogBox.style.margin = "12px 0";
+const decklogExportButton = document.createElement("button");
 
-const decklogText = document.createElement("textarea");
-decklogText.placeholder =
-  "ショートカットでコピーしたデッキ情報を貼り付け";
-decklogText.rows = 4;
-decklogText.style.cssText =
-  "width:100%;box-sizing:border-box;padding:12px;border:1px solid #ddd;border-radius:10px;font-size:16px;";
+decklogExportButton.textContent =
+  "DECK LOGへ出力（公式コード発行）";
 
-const decklogPasteButton = document.createElement("button");
-decklogPasteButton.textContent =
-  "コピーしたデッキを取り込む";
+decklogExportButton.style.cssText =
+  "width:100%;padding:12px;margin:12px 0;background:#ec4899;color:white;border:0;border-radius:10px;font-size:16px;font-weight:bold;";
 
-decklogBox.append(decklogText, decklogPasteButton);
-document.getElementById("deck-section").before(decklogBox);
+document.getElementById("deck-section")
+  .before(decklogExportButton);
 
-decklogPasteButton.onclick = () => {
+decklogExportButton.onclick = () => {
   try {
-    const data = JSON.parse(decklogText.value);
-
-    if (!Array.isArray(data?.cards) || !data.cards.length) {
-      throw new Error("デッキ情報がありません");
-    }
-
-    const next = [];
-    const counts = {
-      メンバー: 0,
-      ライブ: 0,
-      エネルギー: 0
+    const types = {
+      "メンバー": "M",
+      "ライブ": "L",
+      "エネルギー": "E"
     };
 
-    const baseCounts = new Map();
-    const missing = [];
+    const totals = { M: 0, L: 0, E: 0 };
+    const grouped = new Map();
 
-    const normalize = n =>
-      String(n ?? "").trim().normalize("NFKC").toUpperCase();
+    for (const card of deck) {
+      const number = String(
+        card.card_number || ""
+      ).trim();
 
-    for (const item of data.cards) {
-      const number = String(item?.card_number ?? "").trim();
-      const num = item?.num;
+      const kind = types[card.card_type];
 
-      if (!number || !Number.isInteger(num) || num < 1 || num > 12) {
-        throw new Error("カード番号または枚数が不正です");
+      if (!number || !kind) {
+        throw new Error("カード情報が不正です");
       }
 
-      const card =
-        allCards.find(c => c.card_number === number) ||
-        allCards.find(c =>
-          normalize(c.card_number) === normalize(number)
-        );
+      totals[kind]++;
 
-      if (!card) {
-        missing.push(number);
-        continue;
-      }
+      const key = JSON.stringify([number, kind]);
+      const row = grouped.get(key) || [number, 0, kind];
 
-      const type = card.card_type;
-
-      if (!Object.hasOwn(counts, type)) {
-        throw new Error("カード種類が不明です：" + number);
-      }
-
-      counts[type] += num;
-
-      if (type !== "エネルギー") {
-        const base = normalize(card.card_number)
-          .replace(/-[^-]+$/, "");
-
-        const amount = (baseCounts.get(base) || 0) + num;
-
-        if (amount > 4) {
-          throw new Error("同じカードが4枚を超えています：" + number);
-        }
-
-        baseCounts.set(base, amount);
-      }
-
-      for (let i = 0; i < num; i++) {
-        next.push(card);
-      }
-    }
-
-    if (missing.length) {
-      throw new Error(
-        "未登録カードがあります。読み込み完了後に再試行してください。\n" +
-        missing.join("\n")
-      );
+      row[1]++;
+      grouped.set(key, row);
     }
 
     if (
-      next.length !== data.total ||
-      counts.メンバー !== 48 ||
-      counts.ライブ !== 12 ||
-      counts.エネルギー !== 12
+      totals.M !== 48 ||
+      totals.L !== 12 ||
+      totals.E !== 12
     ) {
-      throw new Error("デッキの枚数が48・12・12枚になっていません");
+      throw new Error(
+        "メンバー48枚・ライブ12枚・エネルギー12枚にしてください"
+      );
     }
 
-    if (deck.length && !confirm(
-      "編集中のデッキを入れ替えます。保存済みデッキは残ります。よろしいですか？"
-    )) return;
+    const cards = [...grouped.values()];
 
-    deck = next;
-    deckNameInput.value = "DECK LOG " + String(data.code || "");
-
-    saveDeck();
-
-    localStorage.setItem(
-      "loveca-deck-name",
-      deckNameInput.value
+    cards.sort((a, b) =>
+      Number(a[2] === "E") -
+      Number(b[2] === "E")
     );
 
-    document.getElementById("saved-decks").value = "";
+    const payload = {
+      v: 1,
+      title: deckNameInput.value.trim() || "デッキ",
+      cards: cards
+    };
 
-    renderDeck();
-    decklogText.value = "";
+    const url = new URL(
+      "https://decklog.bushiroad.com/create?c=11"
+    );
 
-    alert("72枚の取り込みが完了しました");
+    url.hash =
+      "loveca-deck=" +
+      encodeURIComponent(JSON.stringify(payload));
+
+    window.location.assign(url.toString());
 
   } catch (error) {
-    alert("取り込み失敗：" + error.message);
+    alert(error.message);
   }
 };
 </script>
