@@ -1162,16 +1162,11 @@ decklogExportButton.onclick = () => {
     Object.prototype.hasOwnProperty.call(obj, name);
 
   const validCards = cards =>
-    Array.isArray(cards) && cards.length <= 72 &&
-    cards.every(c => c &&
-      typeof c.card_number === "string" &&
-      ["メンバー", "ライブ", "エネルギー"].includes(c.card_type));
+    Array.isArray(cards);
 
-  const validDecks = obj =>
+const validDecks = obj =>
     obj && typeof obj === "object" &&
-    !Array.isArray(obj) &&
-    Object.values(obj).every(validCards);
-
+    !Array.isArray(obj);
   const getSaved = () => {
     const obj = read(key, "{}");
     if (!validDecks(obj))
