@@ -1467,5 +1467,200 @@ const validDecks = obj =>
   };
 })();
 </script>
+
+<script>
+(() => {
+  const client = window.lovecaAuthClient;
+  const anchor = document.getElementById("loveca-backup-tools")
+    || document.getElementById("duplicate-deck")?.parentElement;
+  if (!client || !anchor || document.getElementById("loveca-cloud")) return;
+
+  const table = "loveca_user_decks";
+  const panel = document.createElement("div");
+  panel.id = "loveca-cloud";
+  panel.hidden = true;
+  panel.style.cssText = "margin:12px 0;padding:12px;background:white;border-radius:12px";
+  panel.innerHTML = `
+    <strong>クラウドデッキ</strong>
+    <p id="lc-status" role="status">クラウド保存が利用できます。</p>
+    <button type="button" id="lc-migrate">端末の保存デッキをクラウドへ追加</button>
+    <button type="button" id="lc-save">編集中のデッキをクラウド保存</button>
+    <button type="button" id="lc-list">クラウド一覧を更新</button>
+    <select id="lc-select" aria-label="クラウドデッキ"></select>
+    <button type="button" id="lc-load">クラウドから読み込む</button>
+  `;
+  anchor.after(panel);
+
+  const el = id => document.getElementById("lc-" + id);
+  const say = s => { el("status").textContent = s; };
+  let uid = null;
+  let rows = [];
+
+  const clear = () => {
+    rows = [];
+    el("select").replaceChildren(
+      new Option("クラウドデッキを選択", "")
+    );
+  };
+  clear();
+
+  client.auth.onAuthStateChange((event, session) => {
+    const next = session?.user?.id || null;
+    if (uid !== next) {
+      clear();
+      say("クラウド一覧を更新してください。");
+    }
+    uid = next;
+    panel.hidden = !uid;
+  });
+
+  const check = result => {
+    if (result.error) throw result.error;
+    return result.data;
+  };
+
+  const valid = cards =>
+    Array.isArray(cards) && cards.length <= 72 &&
+    cards.every(c => c &&
+      typeof c.card_number === "string" &&
+      ["メンバー","ライブ","エネルギー"].includes(c.card_type));
+
+  const validName = name =>
+    name.trim().length > 0 && name.trim().length <= 200;
+
+  const ensure = id => {
+    if (uid !== id)
+      throw new Error("ログイン状態が変わりました。");
+  };
+
+  const run = async fn => {
+    const buttons = panel.querySelectorAll("button");
+    buttons.forEach(b => b.disabled = true);
+    try {
+      const data = check(await client.auth.getUser());
+      const id = data.user?.id;
+      if (!id) throw new Error("ログインしてください。");
+      ensure(id);
+      await fn(id);
+    } catch (e) {
+      say("エラー：" + e.message);
+    } finally {
+      buttons.forEach(b => b.disabled = false);
+    }
+  };
+
+  async function list(id) {
+    const result = [];
+    for (let offset = 0; ; offset += 100) {
+      const page = check(await client.from(table)
+        .select("deck_name,cards")
+        .eq("user_id", id)
+        .order("deck_name")
+        .range(offset, offset + 99));
+
+      ensure(id);
+      result.push(...page);
+      if (page.length < 100) break;
+    }
+    clear();
+    rows = result;
+    rows.forEach((r, i) =>
+      el("select").add(new Option(r.deck_name, String(i))));
+    say("クラウド：" + rows.length + "件");
+  }
+
+  el("list").onclick = () => run(list);
+
+  el("migrate").onclick = () => run(async id => {
+    const saved = JSON.parse(
+      localStorage.getItem("loveca-named-decks") || "{}"
+    );
+
+    if (!saved || typeof saved !== "object" || Array.isArray(saved))
+      throw new Error("端末の保存形式が不正です。");
+
+    const entries = Object.entries(saved);
+
+    if (!entries.length)
+      return say("端末に保存デッキがありません。");
+
+    if (!entries.every(([name, cards]) =>
+      validName(name) && valid(cards)))
+      throw new Error("保存デッキの形式を確認してください。");
+
+    if (!confirm(entries.length +
+      "件を現在のアカウントに追加します。同名のクラウドデッキは上書きしません。")) return;
+
+    ensure(id);
+
+    const added = check(await client.from(table).upsert(
+      entries.map(([deck_name, cards]) => ({
+        user_id: id, deck_name, cards
+      })),
+      {
+        onConflict: "user_id,deck_name",
+        ignoreDuplicates: true
+      }
+    ).select("deck_name"));
+
+    ensure(id);
+    await list(id);
+    say(added.length + "件追加、クラウド合計" +
+      rows.length + "件");
+  });
+
+  el("save").onclick = () => run(async id => {
+    const name = document.getElementById("deck-name").value.trim();
+
+    if (!validName(name) || !valid(deck) || !deck.length)
+      throw new Error("デッキ名とカードを確認してください。");
+
+    if (!confirm("「" + name +
+      "」をクラウドに保存します。同名デッキは上書きします。")) return;
+
+    ensure(id);
+
+    check(await client.from(table).upsert({
+      user_id: id,
+      deck_name: name,
+      cards: deck,
+      updated_at: new Date().toISOString()
+    }, {
+      onConflict: "user_id,deck_name"
+    }));
+
+    ensure(id);
+    await list(id);
+    say("クラウドに保存しました。");
+  });
+
+  el("load").onclick = () => run(async id => {
+    const value = el("select").value;
+
+    if (value === "")
+      return say("クラウドデッキを選択してください。");
+
+    const row = rows[Number(value)];
+
+    if (!row || !valid(row.cards))
+      throw new Error("デッキ情報が不正です。");
+
+    if (!confirm("「" + row.deck_name +
+      "」を開きます。編集中のデッキは置き換わります。保存済みデッキは変更しません。")) return;
+
+    ensure(id);
+
+    deck = structuredClone(row.cards);
+    document.getElementById("deck-name").value = row.deck_name;
+
+    saveDeck();
+    localStorage.setItem("loveca-deck-name", row.deck_name);
+    renderDeck();
+
+    say("クラウドから読み込みました。");
+  });
+})();
+</script>
+
 </body>
 </html>
