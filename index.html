@@ -1149,5 +1149,148 @@ decklogExportButton.onclick = () => {
   };
 })();
 </script>
+<script>
+(() => {
+  const anchor = document.getElementById("duplicate-deck");
+  if (!anchor || document.getElementById("loveca-backup-tools")) return;
+
+  const key = "loveca-named-decks";
+  const read = (k, fallback) =>
+    JSON.parse(localStorage.getItem(k) || fallback);
+
+  const owns = (obj, name) =>
+    Object.prototype.hasOwnProperty.call(obj, name);
+
+  const validCards = cards =>
+    Array.isArray(cards) && cards.length <= 72 &&
+    cards.every(c => c &&
+      typeof c.card_number === "string" &&
+      ["メンバー", "ライブ", "エネルギー"].includes(c.card_type));
+
+  const validDecks = obj =>
+    obj && typeof obj === "object" &&
+    !Array.isArray(obj) &&
+    Object.values(obj).every(validCards);
+
+  const getSaved = () => {
+    const obj = read(key, "{}");
+    if (!validDecks(obj))
+      throw new Error("保存データの形式が正しくありません。");
+    return Object.assign(Object.create(null), obj);
+  };
+
+  function add(target, name, cards) {
+    const original = name.trim() || "移行デッキ";
+    let label = original;
+    let i = 1;
+
+    while (owns(target, label)) {
+      if (JSON.stringify(target[label]) === JSON.stringify(cards))
+        return false;
+      label = original + "（移行" + i++ + "）";
+    }
+
+    target[label] = cards;
+    return true;
+  }
+
+  const panel = document.createElement("div");
+  panel.id = "loveca-backup-tools";
+  panel.style.cssText =
+    "display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;";
+
+  const makeButton = label => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    panel.append(button);
+    return button;
+  };
+
+  const save = makeButton("保存デッキのバックアップ");
+  const restore = makeButton("バックアップを復元");
+
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = ".json,application/json";
+  file.hidden = true;
+  panel.append(file);
+  anchor.parentElement.after(panel);
+
+  save.onclick = () => {
+    try {
+      const decks = getSaved();
+      const current = read("loveca-deck", "[]");
+
+      if (!validCards(current))
+        throw new Error("編集中のデッキが不正です。");
+
+      if (current.length)
+        add(decks, document.getElementById("deck-name").value, current);
+
+      if (!Object.keys(decks).length)
+        throw new Error("保存するデッキがありません。");
+
+      const url = URL.createObjectURL(new Blob(
+        [JSON.stringify({format:"loveca-backup-v1", decks})],
+        {type:"application/json"}
+      ));
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "loveca-decks-" +
+        new Date().toISOString().slice(0,10) + ".json";
+
+      document.body.append(a);
+      a.click();
+      a.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+
+  restore.onclick = () => {
+    file.value = "";
+    file.click();
+  };
+
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+
+    try {
+      const backup = JSON.parse(await file.files[0].text());
+
+      if (backup?.format !== "loveca-backup-v1" ||
+          !validDecks(backup.decks))
+        throw new Error("バックアップファイルを選んでください。");
+
+      const target = getSaved();
+      let added = 0;
+
+      for (const [name, cards] of Object.entries(backup.decks))
+        if (add(target, name, cards)) added++;
+
+      if (!added)
+        return alert("新しく追加するデッキはありません。");
+
+      if (!confirm(added + "件のデッキを追加します。既存デッキは上書きしません。"))
+        return;
+
+      localStorage.setItem(key, JSON.stringify(target));
+
+      if (typeof refreshSavedDecks === "function")
+        refreshSavedDecks();
+      else location.reload();
+
+      alert(added + "件を復元しました。「保存したデッキを選択」から読み込めます。");
+
+    } catch (e) {
+      alert("復元できませんでした：" + e.message);
+    }
+  };
+})();
+</script>
 </body>
 </html>
