@@ -1073,6 +1073,81 @@ decklogExportButton.onclick = () => {
     alert(error.message);
   }
 };
+(() => {
+  const btn = document.createElement("button");
+
+  btn.textContent = "Supabase連携テスト";
+  btn.type = "button";
+
+  btn.style.cssText =
+    "width:100%;padding:12px;margin:8px 0;";
+
+  decklogExportButton.after(btn);
+
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = "接続中…";
+
+    try {
+      const types = {
+        "メンバー": "M",
+        "ライブ": "L",
+        "エネルギー": "E"
+      };
+
+      const grouped = new Map();
+
+      for (const card of deck) {
+        const number = String(card.card_number).trim();
+        const kind = types[card.card_type];
+
+        if (!kind || !number) {
+          throw new Error("カード情報が不正です");
+        }
+
+        const row = grouped.get(number)
+          || [number, 0, kind];
+
+        row[1]++;
+        grouped.set(number, row);
+      }
+
+      const payload = {
+        v: 1,
+        title: deckNameInput.value.trim() || "デッキ",
+        cards: [...grouped.values()]
+      };
+
+      const response = await fetch(
+        SUPABASE_URL + "/functions/v1/decklog-validate",
+        {
+          method: "POST",
+          headers: {
+            "apikey": SUPABASE_ANON_KEY,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(payload)
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.ok) {
+        throw new Error(
+          data.message || "HTTP " + response.status
+        );
+      }
+
+      alert(data.message);
+
+    } catch (error) {
+      alert("接続失敗：" + error.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Supabase連携テスト";
+    }
+  };
+})();
 </script>
 </body>
 </html>
