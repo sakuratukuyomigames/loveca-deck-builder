@@ -1287,5 +1287,185 @@ const validDecks = obj =>
   };
 })();
 </script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+  if (location.origin !== "https://loveca-deck-builder.pages.dev") return;
+  if (document.getElementById("loveca-auth")) return;
+
+  const panel = document.createElement("details");
+  panel.id = "loveca-auth";
+  panel.style.cssText = "background:white;border-radius:12px;padding:12px;margin:0 0 12px;overflow-wrap:anywhere";
+
+  panel.innerHTML = `
+    <summary id="la-title">ログイン・新規登録</summary>
+    <p id="la-status" role="status">接続確認中…</p>
+
+    <div id="la-guest" hidden>
+      <form id="la-form">
+        <input id="la-email" type="email"
+          placeholder="メールアドレス"
+          aria-label="メールアドレス"
+          autocomplete="email" required>
+
+        <input id="la-pass" type="password"
+          placeholder="パスワード"
+          aria-label="パスワード"
+          autocomplete="current-password" required>
+
+        <button type="submit">ログイン</button>
+        <button type="button" id="la-signup">新規登録</button>
+        <button type="button" id="la-reset">パスワードを忘れた</button>
+      </form>
+    </div>
+
+    <div id="la-user" hidden>
+      <button type="button" id="la-logout">ログアウト</button>
+    </div>
+
+    <form id="la-recovery" hidden>
+      <input id="la-newpass" type="password"
+        placeholder="新しいパスワード（8文字以上）"
+        aria-label="新しいパスワード"
+        autocomplete="new-password"
+        minlength="8" required>
+      <button type="submit">パスワードを変更</button>
+    </form>`;
+
+  document.querySelector("main").prepend(panel);
+
+  const el = id => document.getElementById("la-" + id);
+  const say = value => el("status").textContent = value;
+
+  if (!window.supabase) {
+    say("ログイン機能を読み込めませんでした。");
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+
+  window.lovecaAuthClient = client;
+
+  const redirect = "https://loveca-deck-builder.pages.dev/";
+
+  let recovering = false;
+  let busy = false;
+  let currentSession = null;
+
+  function render(session) {
+    currentSession = session;
+
+    el("guest").hidden = !!session || recovering;
+    el("user").hidden = !session || recovering;
+    el("recovery").hidden = !recovering;
+
+    el("title").textContent =
+      session ? "ログイン中・アカウント" : "ログイン・新規登録";
+
+    if (recovering) {
+      panel.open = true;
+      say("新しいパスワードを設定してください。");
+    } else {
+      say(session ? "ログイン中：" + session.user.email : "未ログイン");
+    }
+  }
+
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") recovering = true;
+    if (event === "SIGNED_OUT") recovering = false;
+    render(session);
+  });
+
+  async function run(action) {
+    if (busy) return;
+    busy = true;
+
+    panel.querySelectorAll("button").forEach(b => b.disabled = true);
+
+    try {
+      await action();
+    } catch (e) {
+      say("操作できませんでした：" + e.message);
+    } finally {
+      el("pass").value = "";
+      el("newpass").value = "";
+      panel.querySelectorAll("button").forEach(b => b.disabled = false);
+      busy = false;
+    }
+  }
+
+  const email = () => el("email").value.trim();
+  const password = () => el("pass").value;
+
+  function check(result) {
+    if (result.error) throw result.error;
+    return result.data;
+  }
+
+  el("form").onsubmit = e => {
+    e.preventDefault();
+
+    run(async () => {
+      check(await client.auth.signInWithPassword({
+        email: email(),
+        password: password()
+      }));
+      say("ログインしました。");
+    });
+  };
+
+  el("signup").onclick = () => {
+    if (!el("form").reportValidity()) return;
+
+    if (password().length < 8) {
+      return say("パスワードは8文字以上にしてください。");
+    }
+
+    run(async () => {
+      check(await client.auth.signUp({
+        email: email(),
+        password: password(),
+        options: {emailRedirectTo: redirect}
+      }));
+
+      say("認証メールが届いたら、リンクを開いてください。");
+    });
+  };
+
+  el("reset").onclick = () => {
+    if (!el("email").reportValidity()) return;
+
+    run(async () => {
+      check(await client.auth.resetPasswordForEmail(
+        email(),
+        {redirectTo: redirect}
+      ));
+      say("登録済みの場合、再設定メールが送信されます。");
+    });
+  };
+
+  el("logout").onclick = () => run(async () => {
+    check(await client.auth.signOut({scope: "local"}));
+    say("ログアウトしました。");
+  });
+
+  el("recovery").onsubmit = e => {
+    e.preventDefault();
+
+    run(async () => {
+      check(await client.auth.updateUser({
+        password: el("newpass").value
+      }));
+
+      recovering = false;
+      render(currentSession);
+      say("パスワードを変更しました。");
+    });
+  };
+})();
+</script>
 </body>
 </html>
