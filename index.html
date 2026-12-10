@@ -1579,7 +1579,25 @@ const validDecks = obj =>
     if (!saved || typeof saved !== "object" || Array.isArray(saved))
       throw new Error("端末の保存形式が不正です。");
 
-    const entries = Object.entries(saved);
+    
+const entries = Object.entries(saved).map(([name, cards]) => {
+  if (!Array.isArray(cards)) return [name, cards];
+
+  return [name, cards.map(card => {
+    if (!card || ["メンバー", "ライブ", "エネルギー"].includes(card.card_type))
+      return card;
+
+    const current = allCards.find(
+      c => c.card_number === card.card_number
+    );
+
+    if (!current)
+      throw new Error(name + "：カード情報が見つかりません " + card.card_number);
+
+    return {...card, ...current};
+  })];
+});
+
 
     if (!entries.length)
       return say("端末に保存デッキがありません。");
