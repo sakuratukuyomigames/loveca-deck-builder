@@ -803,6 +803,7 @@ document.getElementById("save-named-deck").addEventListener("click", () => {
   refreshSavedDecks();
   document.getElementById("saved-decks").value = name;
   alert("デッキを保存しました");
+  window.dispatchEvent(new Event("loveca-deck-saved"));
 });
 
 document.getElementById("new-deck").addEventListener("click", () => {
@@ -1677,6 +1678,144 @@ const entries = Object.entries(saved).map(([name, cards]) => {
 
     say("クラウドから読み込みました。");
   });
+  
+  const busy = () =>
+    !!panel.querySelector("button:disabled");
+
+  const signature = cards =>
+    JSON.stringify(cards.map(c => c.card_number));
+
+  async function cloudSave(id, name, cards) {
+    if (!validName(name) || !valid(cards) || !cards.length)
+      throw new Error("デッキ名とカードを確認してください。");
+
+    const old = check(await client.from(table)
+      .select("cards,updated_at")
+      .eq("user_id", id)
+      .eq("deck_name", name)
+      .maybeSingle());
+
+    ensure(id);
+
+    if (old) {
+      if (valid(old.cards) &&
+        signature(old.cards) === signature(cards)) {
+        await list(id);
+        return say("クラウドに保存済みです。");
+      }
+
+      if (!confirm("クラウドの「" + name +
+        "」と内容が異なります。現在のデッキで上書きしますか？"))
+        return say("上書きしませんでした。端末のデッキはそのままです。");
+
+      const updated = check(await client.from(table)
+        .update({
+          cards,
+          updated_at: new Date().toISOString()
+        })
+        .eq("user_id", id)
+        .eq("deck_name", name)
+        .eq("updated_at", old.updated_at)
+        .select("deck_name"));
+
+      if (updated.length !== 1)
+        throw new Error("別の端末で更新されました。一覧を更新してください。");
+
+    } else {
+      check(await client.from(table).insert({
+        user_id: id,
+        deck_name: name,
+        cards,
+        updated_at: new Date().toISOString()
+      }));
+    }
+
+    ensure(id);
+    await list(id);
+    say("クラウドに保存しました。");
+  }
+
+  el("save").onclick = () => {
+    const name = document.getElementById("deck-name").value.trim();
+    const cards = structuredClone(deck);
+    return run(id => cloudSave(id, name, cards));
+  };
+
+  window.addEventListener("loveca-deck-saved", () => {
+    if (!uid) return;
+
+    if (busy())
+      return say("端末に保存済みです。クラウド保存は後で行ってください。");
+
+    const name = document.getElementById("deck-name").value.trim();
+    const cards = structuredClone(deck);
+
+    run(id => cloudSave(id, name, cards));
+  });
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "選択したクラウドデッキを削除";
+  panel.append(remove);
+
+  remove.onclick = () => run(async id => {
+    const value = el("select").value;
+
+    if (value === "")
+      return say("クラウドデッキを選択してください。");
+
+    const row = rows[Number(value)];
+
+    if (!row)
+      return say("クラウド一覧を更新してください。");
+
+    const old = check(await client.from(table)
+      .select("cards,updated_at")
+      .eq("user_id", id)
+      .eq("deck_name", row.deck_name)
+      .maybeSingle());
+
+    ensure(id);
+
+    if (!old ||
+      JSON.stringify(old.cards) !== JSON.stringify(row.cards)) {
+      await list(id);
+      return say("一覧が変更されました。再選択してください。");
+    }
+
+    if (!confirm("クラウドの「" + row.deck_name +
+      "」を削除しますか？端末側の保存デッキは残ります。"))
+      return;
+
+    ensure(id);
+
+    const deleted = check(await client.from(table)
+      .delete()
+      .eq("user_id", id)
+      .eq("deck_name", row.deck_name)
+      .eq("updated_at", old.updated_at)
+      .select("deck_name"));
+
+    if (deleted.length !== 1)
+      throw new Error("デッキが変更されています。一覧を更新してください。");
+
+    await list(id);
+    say("クラウドから削除しました。");
+  });
+
+  let listedUser = null;
+
+  client.auth.onAuthStateChange((event, session) => {
+    const id = session?.user?.id || null;
+
+    if (listedUser === id) return;
+    listedUser = id;
+
+    if (id) setTimeout(() => {
+      if (uid === id && !busy()) run(list);
+    }, 0);
+  });
+
 })();
 </script>
 
