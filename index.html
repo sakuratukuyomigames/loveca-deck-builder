@@ -1818,6 +1818,45 @@ const entries = Object.entries(saved).map(([name, cards]) => {
 
 })();
 </script>
+<script>
+(() => {
+  const client = window.lovecaAuthClient;
+  const guest = document.getElementById("la-guest");
 
+  if (!client || !guest) return;
+  if (document.getElementById("la-google")) return;
+
+  const button = document.createElement("button");
+
+  button.id = "la-google";
+  button.type = "button";
+  button.textContent = "Googleでログイン";
+  button.style.cssText =
+    "display:block;width:100%;margin-top:12px;min-height:44px;background:white;color:#222;border:1px solid #ccc;border-radius:8px;";
+
+  guest.appendChild(button);
+
+  button.onclick = async () => {
+    button.disabled = true;
+
+    try {
+      const { error } =
+        await client.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo:
+              "https://loveca-deck-builder.pages.dev/"
+          }
+        });
+
+      if (error) throw error;
+
+    } catch (e) {
+      alert("Googleログインエラー：" + e.message);
+      button.disabled = false;
+    }
+  };
+})();
+</script>
 </body>
 </html>
