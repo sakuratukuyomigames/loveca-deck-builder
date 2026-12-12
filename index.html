@@ -2428,7 +2428,89 @@ const entries = Object.entries(saved).map(([name, cards]) => {
         actions.append(button);
       }
 
-      item.append(title, actions);
+      const cards = cloud
+  ? window.lovecaGetCloudDeckCards?.(option.value)
+  : getNamedDecks()[option.value];
+
+const info = document.createElement("div");
+
+info.style.cssText =
+  "margin:0 0 14px;font-size:14px;";
+
+if (Array.isArray(cards)) {
+  const types = [
+    ["メンバー", 48],
+    ["ライブ", 12],
+    ["エネルギー", 12]
+  ];
+
+  let complete = cards.length === 72;
+
+  for (const [type, max] of types) {
+    const count = cards.filter(
+      c => c?.card_type === type
+    ).length;
+
+    if (count !== max) complete = false;
+
+    const line = document.createElement("div");
+
+    line.style.cssText =
+      "display:flex;align-items:center;gap:10px;margin:8px 0;";
+
+    const label = document.createElement("span");
+    label.textContent = type;
+    label.style.cssText =
+      "width:90px;flex-shrink:0;";
+
+    const track = document.createElement("div");
+    track.style.cssText =
+      "flex:1;height:6px;background:#eee;border-radius:10px;overflow:hidden;";
+
+    const bar = document.createElement("div");
+
+    bar.style.cssText =
+      "height:100%;border-radius:10px;";
+
+    bar.style.width =
+      Math.min(count / max * 100, 100) + "%";
+
+    bar.style.background =
+      count === max ? "#d34d92" : "#e6a23c";
+
+    track.append(bar);
+
+    const number = document.createElement("span");
+
+    number.textContent = count + "/" + max;
+
+    number.style.cssText =
+      "width:45px;text-align:right;";
+
+    line.append(label, track, number);
+    info.append(line);
+  }
+
+  const status = document.createElement("div");
+
+  status.textContent = complete
+    ? "✓ 構築完了（枚数）"
+    : "構築途中";
+
+  status.style.cssText =
+    "font-weight:bold;margin-top:10px;font-size:13px;";
+
+  status.style.color =
+    complete ? "#16803c" : "#b7791f";
+
+  info.append(status);
+
+} else {
+  info.textContent = "構築情報を取得できません";
+  info.style.color = "#888";
+}
+
+item.append(title, info, actions);
       grid.append(item);
     }
   }
