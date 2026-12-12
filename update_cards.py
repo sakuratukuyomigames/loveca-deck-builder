@@ -200,7 +200,7 @@ def main():
                 and blade_heart_cache[card_number]["score"] is None
             ):
                 detail_card = {"blade_heart": blade_heart_cache[card_number]["blade_hearts"]["raw"]}
-            elif detail_count < 100:
+            elif detail_count < 100 and sample.get("card_kind") == "ライブ":
                 detail_count += 1
                 detail_url = f"https://llofficial-cardgame.com/manage/card-list-user/detail?id={sample['id']}"
                 detail_request = Request(detail_url, headers={"User-Agent": "Mozilla/5.0"})
