@@ -2515,7 +2515,31 @@ if (Array.isArray(cards)) {
   info.style.color = "#888";
 }
 
-item.append(title, info, actions);
+const updated = document.createElement("div");
+
+updated.style.cssText =
+  "font-size:12px;color:#888;margin:-4px 0 12px;";
+
+const updatedAt = cloud
+  ? window.lovecaGetCloudDeckUpdatedAt?.(option.value)
+  : null;
+
+const date = updatedAt ? new Date(updatedAt) : null;
+
+updated.textContent =
+  date && !Number.isNaN(date.getTime())
+    ? "最終更新：" + date.toLocaleString("ja-JP", {
+        timeZone: "Asia/Tokyo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      })
+    : "最終更新：未記録";
+
+item.append(title, updated, info, actions);
       grid.append(item);
     }
   }
