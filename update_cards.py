@@ -183,7 +183,7 @@ def main():
                 break
             for row in cache_rows:
                 value = row.get("blade_hearts")
-                if isinstance(value, dict) and value.get("verified") is True:
+                if isinstance(value, dict):
                     blade_heart_cache[row["card_number"]] = {
                         "blade_hearts": value,
                         "score": row.get("score"),
@@ -195,12 +195,16 @@ def main():
         for sample in all_cards:
             card_number = sample.get("card_number")
             detail_card = {}
-            if card_number in blade_heart_cache and not (
-                sample.get("card_kind") == "ライブ"
-                and blade_heart_cache[card_number]["score"] is None
+            if (
+                card_number in blade_heart_cache
+                and blade_heart_cache[card_number]["blade_hearts"].get("verified") is True
+                and not (
+                    sample.get("card_kind") == "ライブ"
+                    and blade_heart_cache[card_number]["score"] is None
+                )
             ):
                 detail_card = {"blade_heart": blade_heart_cache[card_number]["blade_hearts"]["raw"]}
-            elif detail_count < 100 and sample.get("card_kind") == "ライブ":
+            elif detail_count < 100 and sample.get("card_kind") in ("メンバー", "ライブ"):
                 detail_count += 1
                 detail_url = f"https://llofficial-cardgame.com/manage/card-list-user/detail?id={sample['id']}"
                 detail_request = Request(detail_url, headers={"User-Agent": "Mozilla/5.0"})
@@ -225,18 +229,23 @@ def main():
                             "blade_hearts": {
                 "raw": sample.get("attack") if sample.get("card_kind") == "ライブ" else detail_card.get("blade_heart"),
                 "extra": sample.get("cost") if sample.get("card_kind") == "ライブ" else None,
-                "verified": False
+                "verified": (
+            sample.get("card_kind") == "メンバー"
+            and detail_card.get("blade_heart") not in (None, "")
+            )
             },
             "blade": int(sample["attack"]) if sample.get("card_kind") != "ライブ" and str(sample.get("attack", "")).isdigit() else None,
             "effect_text": sample.get("text"),
             "cost": int(sample["cost"]) if sample.get("card_kind") != "ライブ" and str(sample.get("cost", "")).isdigit() else None,
             "score": int(detail_card["blade_heart"]) if sample.get("card_kind") == "ライブ" and str(detail_card.get("blade_heart", "")).isdigit() else None,
                  }
-            if card_number in blade_heart_cache:
-                converted["blade_hearts"] = blade_heart_cache[card_number]["blade_hearts"]
-                if blade_heart_cache[card_number]["score"] is not None:
-                    converted["score"] = blade_heart_cache[card_number]["score"]
-            converted_cards.append(converted)
+        if card_number in blade_heart_cache:
+            cached = blade_heart_cache[card_number]
+            if cached["blade_hearts"].get("verified") is True:
+                converted["blade_hearts"] = cached["blade_hearts"]
+            if cached["score"] is not None:
+                converted["score"] = cached["score"]
+        converted_cards.append(converted)
         print("CONVERTED CARD:", json.dumps(converted, ensure_ascii=False))
         if not SUPABASE_URL or not SUPABASE_KEY:
             raise ValueError("Supabaseの接続設定がありません")
