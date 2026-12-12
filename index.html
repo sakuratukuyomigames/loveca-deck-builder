@@ -1802,7 +1802,336 @@ const entries = Object.entries(saved).map(([name, cards]) => {
     await list(id);
     say("クラウドから削除しました。");
   });
+  // クラウドデッキの複製機能
+  const duplicateCloud = document.createElement("button");
+  duplicateCloud.type = "button";
+  duplicateCloud.id = "lc-duplicate";
+  duplicateCloud.textContent = "複製する";
+  panel.append(duplicateCloud);
 
+  duplicateCloud.onclick = () => {
+    if (busy()) return;
+
+    return run(async id => {
+      const value = el("select").value;
+
+      if (value === "")
+        return say("複製元のデッキを選択してください。");
+
+      const row = rows[Number(value)];
+
+      if (!row || !valid(row.cards))
+        throw new Error("デッキ情報が不正です。");
+
+      const current = check(await client.from(table)
+        .select("cards")
+        .eq("user_id", id)
+        .eq("deck_name", row.deck_name)
+        .maybeSingle());
+
+      ensure(id);
+
+      if (!current || !valid(current.cards) ||
+          JSON.stringify(current.cards) !== JSON.stringify(row.cards)) {
+        await list(id);
+        return say("デッキが更新されています。再選択してください。");
+      }
+
+      const entered = prompt(
+        "複製先のデッキ名",
+        row.deck_name.slice(0, 195) + " コピー"
+      );
+
+      if (entered === null) return;
+
+      const name = entered.trim();
+
+      if (!validName(name))
+        throw new Error("デッキ名を確認してください。");
+
+      if (rows.some(r => r.deck_name === name))
+        throw new Error("同名のデッキが存在します。");
+
+      ensure(id);
+
+      const result = await client.from(table).insert({
+        user_id: id,
+        deck_name: name,
+        cards: current.cards,
+        updated_at: new Date().toISOString()
+      });
+
+      if (result.error?.code === "23505")
+        throw new Error("同名のデッキが存在します。");
+
+      check(result);
+      ensure(id);
+      await list(id);
+
+      const index = rows.findIndex(r => r.deck_name === name);
+
+      if (index >= 0)
+        el("select").value = String(index);
+
+      say("クラウドに複製しました。");
+    });
+  };
+
+  // デッキ管理画面の整理
+  (() => {
+    const byId = id => document.getElementById(id);
+
+    const page = byId("deck-page");
+    const nameInput = byId("deck-name");
+    const localSave = byId("save-named-deck");
+    const newButton = byId("new-deck");
+    const localSelect = byId("saved-decks");
+    const localDuplicate = byId("duplicate-deck");
+    const localRemove = byId("delete-named-deck");
+    const section = byId("deck-section");
+    const backup = byId("loveca-backup-tools");
+    const logCode = byId("decklog-code");
+
+    if (!page || !nameInput || !localSave ||
+        !newButton || !localSelect || !localDuplicate ||
+        !localRemove || !section ||
+        byId("loveca-management")) return;
+
+    const nameWrap = nameInput.parentElement;
+    const localBar = localSave.parentElement;
+
+    if (nameWrap.parentElement !== page ||
+        localBar.parentElement !== page ||
+        panel.parentElement !== page) return;
+
+    const buttons = [...page.children]
+      .filter(e => e.tagName === "BUTTON");
+
+    const exportButton = buttons.find(e =>
+      e.textContent.trim().startsWith("DECK LOGへ出力"));
+
+    const testButton = buttons.find(e =>
+      e.textContent.trim() === "Supabase連携テスト");
+
+    const manager = document.createElement("section");
+    manager.id = "loveca-management";
+
+    const header = document.createElement("div");
+    header.className = "lv-manage-head";
+
+    const title = document.createElement("strong");
+    title.textContent = "デッキ管理";
+
+    const mode = document.createElement("span");
+    mode.className = "lv-mode";
+
+    header.append(title, mode);
+
+    page.insertBefore(manager, nameWrap);
+
+    localBar.id = "loveca-local-tools";
+
+    manager.append(header, nameWrap, localBar, panel);
+
+    const localHeading = document.createElement("strong");
+    localHeading.className = "lv-wide";
+    localHeading.textContent = "保存済みデッキ";
+
+    localBar.insertBefore(localHeading, localSelect);
+    localBar.append(localDuplicate, localRemove);
+
+    const cloudHeading = panel.querySelector("strong");
+    cloudHeading.textContent = "保存済みデッキ";
+
+    const cloudSaveButton = el("save");
+    const cloudListButton = el("list");
+    const cloudLoadButton = el("load");
+    const cloudSelect = el("select");
+    const migrate = el("migrate");
+
+    cloudSaveButton.textContent = "デッキを保存";
+    cloudListButton.textContent = "一覧更新";
+    cloudLoadButton.textContent = "読み込む";
+
+    remove.id = "lc-remove";
+    remove.textContent = "削除する";
+
+    panel.append(
+      cloudSaveButton,
+      cloudHeading,
+      el("status"),
+      cloudSelect,
+      cloudLoadButton,
+      duplicateCloud,
+      cloudListButton,
+      remove
+    );
+
+    function disclosure(id, label) {
+      const details = document.createElement("details");
+      details.id = id;
+      details.className = "lv-extra";
+
+      const summary = document.createElement("summary");
+      summary.textContent = label;
+
+      details.append(summary);
+      return details;
+    }
+
+    const logBox = disclosure(
+      "lv-decklog", "DECK LOG連携"
+    );
+
+    page.insertBefore(logBox, section);
+
+    if (logCode) logBox.append(logCode.parentElement);
+    if (exportButton) logBox.append(exportButton);
+
+    const backupBox = disclosure(
+      "lv-backup", "バックアップ・端末データ移行"
+    );
+
+    if (backup) backupBox.append(backup);
+    backupBox.append(migrate);
+
+    if (testButton) backupBox.append(testButton);
+
+    let lastMode;
+
+    function syncMode() {
+      const loggedIn = !panel.hidden;
+
+      if (lastMode === loggedIn) return;
+      lastMode = loggedIn;
+
+      localBar.hidden = loggedIn;
+      migrate.hidden = !loggedIn;
+
+      mode.textContent = loggedIn
+        ? "クラウド保存"
+        : "端末保存";
+
+      if (loggedIn) {
+        cloudSaveButton.after(newButton);
+        panel.append(backupBox);
+      } else {
+        localSave.after(newButton);
+        page.insertBefore(backupBox, section);
+      }
+    }
+
+    const style = document.createElement("style");
+
+    style.textContent = `
+      #loveca-management {
+        background: white;
+        border-radius: 12px;
+        padding: 14px;
+        margin: 12px 0;
+      }
+
+      .lv-manage-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+
+      .lv-mode {
+        font-size: 12px;
+        background: #fce7f3;
+        color: #be185d;
+        padding: 6px 10px;
+        border-radius: 20px;
+        font-weight: bold;
+      }
+
+      #loveca-local-tools:not([hidden]),
+      #loveca-management #loveca-cloud:not([hidden]) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin: 8px 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+      }
+
+      #loveca-local-tools[hidden],
+      #loveca-cloud[hidden],
+      #lc-migrate[hidden] {
+        display: none !important;
+      }
+
+      #saved-decks,
+      #delete-named-deck,
+      .lv-wide,
+      #loveca-cloud > strong,
+      #lc-status,
+      #lc-select,
+      #lv-backup {
+        grid-column: 1 / -1;
+      }
+
+      #loveca-management button,
+      #loveca-management select,
+      .lv-extra button {
+        min-height: 44px;
+        padding: 8px;
+        font-size: 14px;
+        border-radius: 10px;
+        white-space: normal;
+      }
+
+      #loveca-management select {
+        width: 100%;
+        min-width: 0;
+      }
+
+      #save-named-deck,
+      #lc-save {
+        background: #ec4899;
+        color: white;
+        font-weight: bold;
+      }
+
+      #delete-named-deck,
+      #lc-remove {
+        color: #c62828;
+      }
+
+      #lc-status {
+        font-size: 14px;
+        margin: 0;
+      }
+
+      .lv-extra {
+        background: white;
+        border-radius: 12px;
+        padding: 12px;
+        margin: 12px 0;
+      }
+
+      #loveca-cloud .lv-extra {
+        background: #f3f4f7;
+        margin: 4px 0 0;
+      }
+
+      .lv-extra summary {
+        cursor: pointer;
+        font-weight: bold;
+      }
+    `;
+
+    document.head.append(style);
+
+    new MutationObserver(syncMode).observe(panel, {
+      attributes: true,
+      attributeFilter: ["hidden"]
+    });
+
+    syncMode();
+  })();
   let listedUser = null;
 
   client.auth.onAuthStateChange((event, session) => {
