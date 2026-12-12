@@ -2579,19 +2579,26 @@ updated.textContent =
         })
 : "最終更新：未記録";
 
-// 代表カードの自動選択
-const representative = Array.isArray(cards)
-  ? cards
-      .filter(c =>
-        c?.card_type === "メンバー" &&
-        typeof c.image_url === "string" &&
-        c.image_url.trim()
-      )
-      .sort((a, b) =>
-        (Number(b.cost) || 0) -
-        (Number(a.cost) || 0)
-      )[0]
+// 代表カードの選択
+const memberCards = Array.isArray(cards)
+  ? cards.filter(c =>
+      c?.card_type === "メンバー" &&
+      typeof c.image_url === "string" &&
+      c.image_url.trim()
+    ).sort((a, b) =>
+      (Number(b.cost) || 0) -
+      (Number(a.cost) || 0)
+    )
+  : [];
+
+const savedRepresentative = cloud
+  ? window.lovecaGetCloudDeckRepresentative?.(option.value)
   : null;
+
+const representative =
+  memberCards.find(c =>
+    c.card_number === savedRepresentative
+  ) || memberCards[0] || null;
 
 // 代表カードと構築情報の配置
 const preview = document.createElement("div");
