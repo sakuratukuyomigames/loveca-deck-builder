@@ -1511,6 +1511,46 @@ window.lovecaGetCloudDeckUpdatedAt = index => {
 
   return rows[Number(index)]?.updated_at ?? null;
 };
+window.lovecaGetCloudDeckRepresentative = index => {
+  if (!uid || panel.hidden) return null;
+
+  return rows[Number(index)]?.representative_card_number ?? null;
+};
+
+window.lovecaSetCloudDeckRepresentative = async (index, cardNumber) => {
+  const id = uid;
+  const row = rows[Number(index)];
+
+  if (!id || panel.hidden || !row) {
+    throw new Error("デッキを取得できません");
+  }
+
+  const data = check(await client.auth.getUser());
+  ensure(id);
+
+  if (data.user?.id !== id) {
+    throw new Error("ログイン状態が変わりました");
+  }
+
+  if (!row.cards.some(c =>
+    c?.card_type === "メンバー" &&
+    c.card_number === cardNumber
+  )) {
+    throw new Error("対象カードがありません");
+  }
+
+  check(await client.from(table)
+    .update({
+      representative_card_number: cardNumber
+    })
+    .eq("user_id", id)
+    .eq("deck_name", row.deck_name)
+    .select("deck_name")
+    .single());
+
+  ensure(id);
+  await list(id);
+};
   const clear = () => {
     rows = [];
     el("select").replaceChildren(
