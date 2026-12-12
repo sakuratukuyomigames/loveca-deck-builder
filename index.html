@@ -1506,6 +1506,11 @@ window.lovecaGetCloudDeckCards = index => {
     ? structuredClone(row.cards)
     : null;
 };
+window.lovecaGetCloudDeckUpdatedAt = index => {
+  if (!uid || panel.hidden) return null;
+
+  return rows[Number(index)]?.updated_at ?? null;
+};
   const clear = () => {
     rows = [];
     el("select").replaceChildren(
