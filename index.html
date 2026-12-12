@@ -2020,7 +2020,19 @@ const entries = Object.entries(saved).map(([name, cards]) => {
       cloudListButton,
       remove
     );
-
+// デッキ編集画面の保存済みデッキ操作を非表示
+[
+  cloudHeading,
+  cloudSelect,
+  cloudLoadButton,
+  duplicateCloud,
+  cloudListButton,
+  remove
+].forEach(element => {
+  element.style.setProperty(
+    "display", "none", "important"
+  );
+});
     function disclosure(id, label) {
       const details = document.createElement("details");
       details.id = id;
