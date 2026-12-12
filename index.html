@@ -2620,7 +2620,44 @@ if (representative) {
     "width:88px;height:auto;border-radius:5px;flex-shrink:0;display:block;";
 
   cover.onerror = () => cover.remove();
+if (cloud) {
+  cover.style.cursor = "pointer";
+  cover.title = "タップして代表カードを変更";
 
+  cover.onclick = async () => {
+    const choices = [...new Map(
+      memberCards.map(c => [c.card_number, c])
+    ).values()];
+
+    const message = choices.map((c, i) =>
+      `${i + 1}. ${c.name}（${c.cost}コスト）`
+    ).join("\n");
+
+    const input = prompt(
+      "代表カードの番号を選択してください\n\n" + message
+    );
+
+    if (input === null) return;
+
+    const selected = choices[Number(input) - 1];
+
+    if (!selected) {
+      alert("正しい番号を入力してください");
+      return;
+    }
+
+    try {
+      await window.lovecaSetCloudDeckRepresentative(
+        option.value,
+        selected.card_number
+      );
+
+      renderList();
+    } catch (e) {
+      alert("変更できませんでした：" + e.message);
+    }
+  };
+}
   preview.append(cover);
 }
 
