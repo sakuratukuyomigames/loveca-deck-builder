@@ -1,277 +1,299 @@
-from urllib.parse import urlencode
-import re
 import json
 import os
-from urllib.request import Request, urlopen
+import re
 import time
-from urllib.error import HTTPError
-URL = "https://llofficial-cardgame.com/cardlist/"
+from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+API = "https://llofficial-cardgame.com/manage/card-list-user/"
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
 SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+DETAIL_LIMIT = 100
 
-def main():
-    print("Checking official Loveca card list...")
+UNITS = [
+    ("title_1", "Printemps"),
+    ("title_1", "lily white"),
+    ("title_1", "BiBi"),
+    ("title_2", "CYaRon!"),
+    ("title_2", "AZALEA"),
+    ("title_2", "Guilty Kiss"),
+    ("title_3", "DiverDiva"),
+    ("title_3", "A・ZU・NA"),
+    ("title_3", "QU4RTZ"),
+    ("title_3", "R3BIRTH"),
+    ("title_4", "CatChu!"),
+    ("title_4", "KALEIDOSCORE"),
+    ("title_4", "5yncri5e!"),
+    ("title_5", "スリーズブーケ"),
+    ("title_5", "DOLLCHESTRA"),
+    ("title_5", "みらくらぱーく！"),
+    ("title_5", "Edel Note"),
+]
 
-    request = Request(
-        URL,
-        headers={"User-Agent": "Mozilla/5.0"}
+# 公式APIの表記が不明な場合は、自動で確認済みにしない。
+HEART_PATTERN = re.compile(r"(?:ALL|[赤黄緑青紫桃無])[0-9]+")
+EXTRA_PATTERN = re.compile(r"(?:ドロー|スコア)[0-9]*")
+
+def as_text(value):
+    return "" if value is None else str(value).strip()
+
+def as_number(value):
+    value = as_text(value)
+    return int(value) if re.fullmatch(r"[0-9]+", value) else None
+
+def known_icon_text(value, pattern):
+    value = as_text(value)
+    if value == "-":
+        return True
+    if not value:
+        return False
+    return bool(re.fullmatch(r"(?:[\s,、/・]*" + pattern + r")+[\s,、/・]*", value))
+
+def verified_member(value):
+    if not isinstance(value, dict) or value.get("verified") is not True:
+        return False
+    return known_icon_text(
+        value.get("raw"),
+        r"(?:" + HEART_PATTERN.pattern + "|" + EXTRA_PATTERN.pattern + ")"
     )
 
+def live_icons(sample, cached):
+    raw = sample.get("attack")
+    extra = sample.get("cost")
+    valid = known_icon_text(raw, HEART_PATTERN.pattern)
+    valid = valid and known_icon_text(extra, EXTRA_PATTERN.pattern)
+    if valid:
+        return {
+            "raw": raw,
+            "extra": extra,
+            "verified": True,
+            "format": "loveca-v2",
+        }
+    # 不明な表記なら、正しく取得済みの旧データを保持する。
+    if (
+        cached.get("verified") is True
+        and known_icon_text(cached.get("raw"), HEART_PATTERN.pattern)
+        and known_icon_text(cached.get("extra"), EXTRA_PATTERN.pattern)
+    ):
+        return dict(cached)
+    return {
+        "raw": raw,
+        "extra": extra,
+        "verified": False,
+        "format": "loveca-v2",
+    }
+
+def json_request(url, headers=None, payload=None):
+    headers = dict(headers or {})
+    headers.setdefault("User-Agent", "Mozilla/5.0")
+    data = None if payload is None else json.dumps(
+        payload, ensure_ascii=False
+    ).encode("utf-8")
+    request = Request(url, data=data, headers=headers)
     for attempt in range(3):
         try:
-            response = urlopen(request, timeout=20)
-            break
+            with urlopen(request, timeout=30) as response:
+                body = response.read()
+                return response.status, json.loads(body) if body else None
         except HTTPError as error:
-            if error.code != 503 or attempt == 2:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
                 raise
-            print("HTTP 503: 30秒待って再試行します")
-            time.sleep(30)
-    with response:
-    
-        html = response.read().decode("utf-8", errors="replace")
-        print("HTTP status:", response.status)
-        print("Page size:", len(html))
-    print("HTML API PATHS:", sorted(set(re.findall(r'[^"\'\s<>]*card-list-user[^"\'\s<>]*', html))))
-    links = re.findall(
-        r"""(?:href|src)=["']([^"']+)["']""",
-        html
-    )
+            delay = max(5 * (attempt + 1), as_number(error.headers.get("Retry-After")) or 0)
+        except (URLError, TimeoutError, ConnectionError):
+            if attempt == 2:
+                raise
+            delay = 5 * (attempt + 1)
+        print("通信エラー。再試行まで待機:", delay, "秒", flush=True)
+        time.sleep(delay)
 
-    candidates = [
-        link
-        for link in links
-        if any(
-            word in link.lower()
-            for word in ("card", "api", "json", "search")
-        )
+def fetch_list(**params):
+    cards = []
+    page = 1
+    expected = None
+    while True:
+        _, result = json_request(API + "list?" + urlencode({"page": page, **params}))
+        items = result["items"]
+        total = int(result["total"])
+        if expected is None:
+            expected = total
+        if total != expected:
+            raise RuntimeError("取得中にカード一覧の件数が変わりました")
+        cards.extend(items)
+        if len(cards) >= total:
+            break
+        if not items:
+            raise RuntimeError("カード一覧が途中で終了しました")
+        page += 1
+        time.sleep(0.3)
+    if len(cards) != expected or len({c["id"] for c in cards}) != expected:
+        raise RuntimeError("カード一覧の件数またはIDが一致しません")
+    return cards
+
+def read_cache(headers):
+    cache = {}
+    offset = 0
+    while True:
+        query = urlencode({
+            "select": "card_number,card_type,blade_hearts,score",
+            "order": "card_number",
+            "limit": 1000,
+            "offset": offset,
+        })
+        _, rows = json_request(SUPABASE_URL.rstrip("/") + "/rest/v1/cards?" + query, headers)
+        if not rows:
+            break
+        for row in rows:
+            cache[row["card_number"]] = row
+        offset += len(rows)
+    return cache
+
+def old_icons(row):
+    value = row.get("blade_hearts")
+    return value if isinstance(value, dict) else {}
+
+def needs_detail(sample, row):
+    kind = sample.get("card_kind")
+    if kind == "ライブ":
+        return as_number(row.get("score")) is None
+    if kind == "メンバー":
+        return not verified_member(old_icons(row))
+    return False
+
+def convert(sample, row, detail, groups, attempted=False):
+    kind = sample["card_kind"]
+    old = old_icons(row)
+    score = row.get("score") if kind == "ライブ" else None
+    blade_hearts = old or {"raw": None, "extra": None, "verified": False}
+
+    if kind == "ライブ":
+        blade_hearts = live_icons(sample, old)
+        if as_number(score) is None:
+            score = as_number(detail.get("blade_heart"))
+            if old.get("last_attempt"):
+                blade_hearts["last_attempt"] = old["last_attempt"]
+        # 公式API未取得のPRは、確認済みの手動補完値を使用。
+        if score is None and sample["card_number"] == "LL-PR-004-PR":
+            score = 3
+    elif kind == "メンバー" and not verified_member(old):
+        blade_hearts = {**blade_hearts, "verified": False}
+        raw = detail.get("blade_heart")
+        if known_icon_text(raw, r"(?:" + HEART_PATTERN.pattern + "|" + EXTRA_PATTERN.pattern + ")"):
+            blade_hearts = {"raw": raw, "extra": None, "verified": True}
+        elif attempted:
+            blade_hearts = {
+                **blade_hearts,
+                "verified": False,
+                "last_attempt": datetime.now(timezone.utc).isoformat(),
+            }
+            if raw is not None:
+                blade_hearts["unparsed_raw"] = raw
+
+    if kind == "ライブ" and score is None and attempted:
+        blade_hearts["last_attempt"] = datetime.now(timezone.utc).isoformat()
+
+    return {
+        "groups": groups,
+        "card_number": sample["card_number"],
+        "name": sample.get("card_name"),
+        "card_type": kind,
+        "rarity": sample.get("rare"),
+        "image_url": sample.get("picture"),
+        "colors": {"raw": sample.get("color")},
+        "hearts": {"raw": sample.get("heart")},
+        "blade_hearts": blade_hearts,
+        "blade": as_number(sample.get("attack")) if kind != "ライブ" else None,
+        "effect_text": sample.get("text"),
+        "cost": as_number(sample.get("cost")) if kind != "ライブ" else None,
+        "score": score,
+    }
+
+def main():
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        raise ValueError("Supabaseの接続設定がありません")
+
+    headers = {
+        "apikey": SUPABASE_KEY,
+        "Authorization": "Bearer " + SUPABASE_KEY,
+    }
+    cache = read_cache(headers)
+    all_cards = fetch_list()
+    numbers = [c.get("card_number") for c in all_cards]
+    if not numbers or any(not n for n in numbers) or len(set(numbers)) != len(numbers):
+        raise RuntimeError("カード番号が空、または重複しています")
+    if len(all_cards) < len(cache) * 0.9:
+        raise RuntimeError("公式取得件数が既存データより大幅に少ないため中止")
+
+    print("TOTAL CARDS FETCHED:", len(all_cards), flush=True)
+    unit_map = {}
+    for title, name in UNITS:
+        unit_map[name] = {c["id"] for c in fetch_list(work_title=title, unit_name=name)}
+        print(name, "IDS:", len(unit_map[name]), flush=True)
+
+    pending = [
+        c for c in all_cards
+        if needs_detail(c, cache.get(c["card_number"], {}))
     ]
+    # 未取得を優先し、取得できなかったカードだけが毎回先頭にならないようにする。
+    pending.sort(key=lambda c: (
+        old_icons(cache.get(c["card_number"], {})).get("last_attempt") or "",
+        c["card_kind"] != "ライブ",
+    ))
+    details = {}
+    for sample in pending[:DETAIL_LIMIT]:
+        number = sample["card_number"]
+        try:
+            _, data = json_request(API + "detail?" + urlencode({"id": sample["id"]}))
+            detail = data["card"]
+            if detail.get("card_number") != number:
+                raise ValueError("詳細カード番号が一致しません")
+            details[number] = detail
+        except (HTTPError, URLError, TimeoutError, ConnectionError, KeyError, ValueError) as error:
+            print("DETAIL FAILED:", number, type(error).__name__, flush=True)
+            details[number] = {}
+        time.sleep(1)
 
-    print(
-        "Candidate links:",
-        json.dumps(candidates[:30], ensure_ascii=False)
-    )
-    for link in links:
-        if "bushiroad-card-manager" in link and ".js" in link:
-            print("CARD SCRIPT:", link)
-            
-    print("Checking card list JavaScript...")
-
-    js_url = (
-        "https://llofficial-cardgame.com/wordpress/"
-        "wp-content/plugins/bushiroad-card-manager/"
-        "assets/sys.cardlist.js"
-    )
-
-    js_request = Request(
-        js_url,
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
-
-    with urlopen(js_request, timeout=20) as response:
-        js = response.read().decode("utf-8", errors="replace")
-
-    print("JS size:", len(js))
-
-    for word in ("ajax", "api", "fetch", "admin-ajax", "wp-json"):
-        print(word, "found:", word in js.lower())
-
-    print("JS preview:", js[:1000])
-
-    for word in ("endpoints", "card_list", "cardlist"):
-        pos = js.lower().find(word.lower())
-        if pos >= 0:
-            print("FOUND", word, js[max(0, pos-150):pos+350])
-    for match in re.finditer(r".{0,120}endpoints.{0,300}", js, re.I):
-        print("ENDPOINT DETAIL:", match.group(0)[:420])
-    print("Checking card list API TEST...")
-    for match in re.finditer(r"buildDetailPageUrl", js):
-        print("BUILD URL CHECK:", js[max(0, match.start()-200):match.start()+1000])
-
-    api_url = "https://llofficial-cardgame.com/manage/card-list-user/list?page=2"
-    api_request = Request(
-        api_url,
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
-
-    try:
-        with urlopen(api_request, timeout=20) as response:
-            data = response.read()
-            print("API status:", response.status)
-            print("Content-Type:", response.headers.get("Content-Type"))
-            print("API response size:", len(data))
-            print("API preview:", data[:500].decode("utf-8", errors="replace"))
-            print("JSON KEYS:", list(json.loads(data).keys()))
-            print("CARD FIELDS:", list(json.loads(data)["items"][0].keys()))
-            total_pages = (json.loads(data)["total"] + 14) // 15
-            all_cards = []
-            for page in range(1, total_pages + 1):
-                page_url = f"https://llofficial-cardgame.com/manage/card-list-user/list?page={page}"
-                page_request = Request(page_url, headers={"User-Agent": "Mozilla/5.0"})
-                with urlopen(page_request, timeout=20) as page_response:
-                    page_data = json.load(page_response)
-                    all_cards.extend(page_data["items"])
-                    print(f"Page {page}/{total_pages}: {len(all_cards)} cards")
-
-            print("TOTAL CARDS FETCHED:", len(all_cards))
-            for card in all_cards:
-                if card.get("card_number") != "PL!-pb2-000-R":
-                    continue
-                print("RAW CARD CHECK:", json.dumps(card, ensure_ascii=False))
-            def fetch_unit_ids(work_title, unit_name):
-                unit_ids = set()
-                unit_page = 1
-                while True:
-                    unit_url = "https://llofficial-cardgame.com/manage/card-list-user/list?" + urlencode({
-                        "page": unit_page,
-                        "work_title": work_title,
-                        "unit_name": unit_name
-                    })
-                    unit_request = Request(
-                        unit_url,
-                        headers={"User-Agent": "Mozilla/5.0"}
-                    )
-                    with urlopen(unit_request, timeout=20) as unit_response:
-                        unit_data = json.load(unit_response)
-                    for card in unit_data["items"]:
-                        unit_ids.add(card["id"])
-                    if unit_page * unit_data["per_page"] >= unit_data["total"]:
-                        break
-                    unit_page += 1
-                    time.sleep(0.3)
-                return unit_ids
-
-        units = [
-            ("title_1", "Printemps"),
-            ("title_1", "lily white"),
-            ("title_1", "BiBi"),
-            ("title_2", "CYaRon!"),
-            ("title_2", "AZALEA"),
-            ("title_2", "Guilty Kiss"),
-            ("title_3", "DiverDiva"),
-            ("title_3", "A・ZU・NA"),
-            ("title_3", "QU4RTZ"),
-            ("title_3", "R3BIRTH"),
-            ("title_4", "CatChu!"),
-            ("title_4", "KALEIDOSCORE"),
-            ("title_4", "5yncri5e!"),
-            ("title_5", "スリーズブーケ"),
-            ("title_5", "DOLLCHESTRA"),
-            ("title_5", "みらくらぱーく！"),
-            ("title_5", "Edel Note"),
-        ]
-
-        unit_map = {}
-
-        for work_title, unit_name in units:
-            ids = fetch_unit_ids(work_title, unit_name)
-            unit_map[unit_name] = ids
-            print(unit_name, "IDS:", len(ids))
-        blade_heart_cache = {}
-        cache_offset = 0
-        while True:
-            cache_url = SUPABASE_URL.rstrip("/") + f"/rest/v1/cards?select=card_number,card_type,blade_hearts,score&order=card_number&limit=1000&offset={cache_offset}"
-            cache_request = Request(
-                cache_url,
-                headers={
-                    "apikey": SUPABASE_KEY,
-                    "Authorization": "Bearer " + SUPABASE_KEY
-                }
-            )
-            with urlopen(cache_request, timeout=30) as response:
-                cache_rows = json.load(response)
-            if not cache_rows:
-                break
-            for row in cache_rows:
-                value = row.get("blade_hearts")
-                if isinstance(value, dict):
-                    blade_heart_cache[row["card_number"]] = {
-                        "blade_hearts": value,
-                        "score": row.get("score"),
-                        "card_type": row.get("card_type")
-                    }
-            cache_offset += len(cache_rows)
-        detail_count = 0
-        converted_cards = []
-        for sample in all_cards:
-            card_number = sample.get("card_number")
-            detail_card = {}
-            if (
-                card_number in blade_heart_cache
-                and blade_heart_cache[card_number]["blade_hearts"].get("verified") is True
-                and not (
-                    sample.get("card_kind") == "ライブ"
-                    and blade_heart_cache[card_number]["score"] is None
-                )
-            ):
-                detail_card = {"blade_heart": blade_heart_cache[card_number]["blade_hearts"]["raw"]}
-            elif detail_count < 100 and sample.get("card_kind") in ("メンバー", "ライブ"):
-                detail_count += 1
-                detail_url = f"https://llofficial-cardgame.com/manage/card-list-user/detail?id={sample['id']}"
-                detail_request = Request(detail_url, headers={"User-Agent": "Mozilla/5.0"})
-                with urlopen(detail_request, timeout=20) as detail_response:
-                    detail_card = json.load(detail_response)["card"]
-                print("BLADE HEART CHECK:", sample["id"], detail_card.get("blade_heart"))
-                print("LIST BLADE HEART:", sample.get("blade_heart"))
-                time.sleep(1)
-            groups = [
-                name for name, ids in unit_map.items()
-                if sample["id"] in ids
-            ]
-            converted = {
-                    "groups": groups,
-                "card_number": sample.get("card_number"),
-                "name": sample.get("card_name"),
-                "card_type": sample.get("card_kind"),
-                "rarity": sample.get("rare"),
-                "image_url": sample.get("picture"),
-                "colors": {"raw": sample.get("color")},
-                "hearts": {"raw": sample.get("heart")},
-                            "blade_hearts": {
-                "raw": sample.get("attack") if sample.get("card_kind") == "ライブ" else detail_card.get("blade_heart"),
-                "extra": sample.get("cost") if sample.get("card_kind") == "ライブ" else None,
-                "verified": (
-            sample.get("card_kind") == "メンバー"
-            and detail_card.get("blade_heart") not in (None, "")
-            )
-            },
-            "blade": int(sample["attack"]) if sample.get("card_kind") != "ライブ" and str(sample.get("attack", "")).isdigit() else None,
-            "effect_text": sample.get("text"),
-            "cost": int(sample["cost"]) if sample.get("card_kind") != "ライブ" and str(sample.get("cost", "")).isdigit() else None,
-            "score": int(detail_card["blade_heart"]) if sample.get("card_kind") == "ライブ" and str(detail_card.get("blade_heart", "")).isdigit() else None,
-                 }
-        if card_number in blade_heart_cache:
-            cached = blade_heart_cache[card_number]
-            if cached["blade_hearts"].get("verified") is True:
-                converted["blade_hearts"] = cached["blade_hearts"]
-            if cached["score"] is not None:
-                converted["score"] = cached["score"]
+    converted_cards = []
+    for sample in all_cards:
+        number = sample["card_number"]
+        row = cache.get(number, {})
+        if row and row.get("card_type") != sample["card_kind"]:
+            raise RuntimeError("既存カードの種類と不一致: " + number)
+        groups = [name for name, ids in unit_map.items() if sample["id"] in ids]
+        converted = convert(sample, row, details.get(number, {}), groups, number in details)
+        if sample["card_kind"] == "ライブ" and row.get("score") is not None:
+            if converted["score"] != row["score"]:
+                raise RuntimeError("既存スコアが変化しました: " + number)
         converted_cards.append(converted)
-        print("CONVERTED CARD:", json.dumps(converted, ensure_ascii=False))
-        if not SUPABASE_URL or not SUPABASE_KEY:
-            raise ValueError("Supabaseの接続設定がありません")
 
-        save_url = SUPABASE_URL.rstrip("/") + "/rest/v1/cards?on_conflict=card_number"
-        for i in range(0, len(converted_cards), 100):
-            save_request = Request(
-            save_url,
-         data=json.dumps(converted_cards[i:i+100], ensure_ascii=False).encode("utf-8"),
-            headers={
-            "apikey": SUPABASE_KEY,
-            "Authorization": "Bearer " + SUPABASE_KEY,
-            "Content-Type": "application/json",
-            "Prefer": "resolution=merge-duplicates,return=representation",
-            },
-            method="POST",
-            )
-            with urlopen(save_request, timeout=30) as save_response:
-                print("SUPABASE SAVE STATUS:", save_response.status)
-                print("SUPABASE SAVE RESULT:", save_response.read().decode("utf-8")[:500])
-                print("TOTAL PAGES:", (json.loads(data)["total"] + json.loads(data)["per_page"] - 1) // json.loads(data)["per_page"])
-                print("FIRST CARD:", json.dumps(json.loads(data)["items"][0], ensure_ascii=False))
-                print("CARD NUMBER FOUND:", "PL!-bp3-019-SRL" in data.decode("utf-8", errors="replace"))
-    except Exception as error:
-        if hasattr(error, "read"):
-            print("ERROR DETAILS:", error.read().decode("utf-8"))
-        print("API check error:", type(error).__name__, str(error))
+    if len(converted_cards) != len(all_cards):
+        raise RuntimeError("変換件数が一致しないため保存を中止します")
+
+    lives = [c for c in converted_cards if c["card_type"] == "ライブ"]
+    members = [c for c in converted_cards if c["card_type"] == "メンバー"]
+    print("LIVE SCORE:", sum(c["score"] is not None for c in lives), "/", len(lives), flush=True)
+    print("LIVE ICONS:", sum(c["blade_hearts"].get("verified") is True for c in lives), "/", len(lives), flush=True)
+    print("MEMBER ICONS:", sum(c["blade_hearts"].get("verified") is True for c in members), "/", len(members), flush=True)
+    print("DETAIL ATTEMPTS:", len(details), flush=True)
+
+    if os.environ.get("LOVECA_DRY_RUN") == "1":
+        print("DRY RUN: Supabaseには書き込みません", flush=True)
+        return
+
+    save_url = SUPABASE_URL.rstrip("/") + "/rest/v1/cards?on_conflict=card_number"
+    save_headers = {
+        **headers,
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
+    saved = 0
+    for i in range(0, len(converted_cards), 100):
+        batch = converted_cards[i:i + 100]
+        status, _ = json_request(save_url, save_headers, batch)
+        saved += len(batch)
+        print("SUPABASE SAVE STATUS:", status, "SAVED:", saved, flush=True)
+    print("UPDATE COMPLETE:", saved, "cards", flush=True)
+
 if __name__ == "__main__":
     main()
