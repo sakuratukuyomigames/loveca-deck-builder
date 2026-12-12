@@ -2536,8 +2536,52 @@ updated.textContent =
         hour: "2-digit",
         minute: "2-digit",
         hour12: false
-      })
-    : "最終更新：未記録";
+// 代表カードの自動選択
+const representative = Array.isArray(cards)
+  ? cards
+      .filter(c =>
+        c?.card_type === "メンバー" &&
+        typeof c.image_url === "string" &&
+        c.image_url.trim()
+      )
+      .sort((a, b) =>
+        (Number(b.cost) || 0) -
+        (Number(a.cost) || 0)
+      )[0]
+  : null;
+
+// 代表カードと構築情報の配置
+const preview = document.createElement("div");
+
+preview.style.cssText =
+  "display:flex;align-items:center;gap:12px;margin-bottom:12px;";
+
+if (representative) {
+  const cover = document.createElement("img");
+
+  cover.src =
+    "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" +
+    representative.image_url.trim();
+
+  cover.alt = representative.name || "代表カード";
+  cover.loading = "lazy";
+
+  cover.style.cssText =
+    "width:88px;height:auto;border-radius:5px;flex-shrink:0;display:block;";
+
+  cover.onerror = () => cover.remove();
+
+  preview.append(cover);
+}
+
+info.style.flex = "1";
+info.style.minWidth = "0";
+info.style.margin = "0";
+info.style.fontSize = "12px";
+
+preview.append(info);
+
+item.append(title, updated, preview, actions);    : "最終更新：未記録";
 
 item.append(title, updated, info, actions);
       grid.append(item);
