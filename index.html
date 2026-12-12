@@ -2387,7 +2387,38 @@ const entries = Object.entries(saved).map(([name, cards]) => {
 
   const isCloud = () =>
     !!cloudPanel && !cloudPanel.hidden;
+const listTools = document.createElement("div");
 
+listTools.style.cssText =
+  "display:flex;flex-direction:column;gap:8px;margin:12px 0;";
+
+listTools.innerHTML = `
+  <input
+    id="lv-deck-search"
+    type="search"
+    placeholder="デッキ名で検索"
+    aria-label="デッキ名で検索"
+    style="width:100%;padding:12px;box-sizing:border-box;border:1px solid #ddd;border-radius:10px;font-size:16px;background:white;"
+  >
+  <select
+    id="lv-deck-sort"
+    aria-label="並び替え"
+    style="width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;font-size:14px;background:white;"
+  >
+    <option value="newest">最終更新日時（新しい順）</option>
+    <option value="oldest">最終更新日時（古い順）</option>
+    <option value="name-asc">デッキ名（昇順）</option>
+    <option value="name-desc">デッキ名（降順）</option>
+  </select>
+`;
+
+byId("lv-saved-grid").before(listTools);
+
+byId("lv-deck-search")
+  .addEventListener("input", renderList);
+
+byId("lv-deck-sort")
+  .addEventListener("change", renderList);
   function renderList() {
     const cloud = isCloud();
 
@@ -2402,19 +2433,64 @@ const entries = Object.entries(saved).map(([name, cards]) => {
     byId("lv-list-mode").textContent =
       cloud ? "クラウド保存" : "端末保存";
 
-    const options = select
-      ? [...select.options].filter(o => o.value !== "")
-      : [];
+    const allOptions = select
+  ? [...select.options].filter(o => o.value !== "")
+  : [];
 
-    byId("lv-list-count").textContent =
-      "保存済み：" + options.length + "件";
+const keyword = (byId("lv-deck-search")?.value || "")
+  .trim().toLowerCase();
 
-    if (!options.length) {
-      const empty = document.createElement("p");
-      empty.textContent = "保存済みデッキがありません。";
-      grid.append(empty);
-      return;
-    }
+const sortMode =
+  byId("lv-deck-sort")?.value || "newest";
+
+const options = allOptions.filter(o =>
+  o.textContent.toLowerCase().includes(keyword)
+);
+
+const getTime = o => {
+  if (!cloud) return null;
+
+  const value =
+    window.lovecaGetCloudDeckUpdatedAt?.(o.value);
+
+  if (!value) return null;
+
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : null;
+};
+
+options.sort((a, b) => {
+  const nameOrder = a.textContent.localeCompare(
+    b.textContent, "ja"
+  );
+
+  if (sortMode === "name-asc") return nameOrder;
+  if (sortMode === "name-desc") return -nameOrder;
+
+  const ta = getTime(a);
+  const tb = getTime(b);
+
+  if (ta === null && tb === null) return nameOrder;
+  if (ta === null) return 1;
+  if (tb === null) return -1;
+
+  return (sortMode === "oldest"
+    ? ta - tb
+    : tb - ta) || nameOrder;
+});
+
+byId("lv-list-count").textContent =
+  "表示：" + options.length +
+  "件 / 保存済み：" + allOptions.length + "件";
+
+if (!options.length) {
+  const empty = document.createElement("p");
+  empty.textContent = keyword
+    ? "該当するデッキがありません"
+    : "保存済みデッキがありません";
+  grid.append(empty);
+  return;
+}
 
     for (const option of options) {
       const name = option.textContent;
