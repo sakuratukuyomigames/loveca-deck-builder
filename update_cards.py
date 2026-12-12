@@ -169,7 +169,7 @@ def main():
         blade_heart_cache = {}
         cache_offset = 0
         while True:
-            cache_url = SUPABASE_URL.rstrip("/") + f"/rest/v1/cards?select=card_number,blade_hearts&order=card_number.asc&limit=500&offset={cache_offset}"
+            cache_url = SUPABASE_URL.rstrip("/") + f"/rest/v1/cards?select=card_number,card_type,blade_hearts,score&order=card_number&limit=1000&offset={cache_offset}"
             cache_request = Request(
                 cache_url,
                 headers={
@@ -183,8 +183,12 @@ def main():
                 break
             for row in cache_rows:
                 value = row.get("blade_hearts")
-                if isinstance(value, dict) and value.get("verified") is True and value.get("raw") is not None:
-                    blade_heart_cache[row["card_number"]] = value["raw"]
+                if isinstance(value, dict) and value.get("verified") is True:
+                    blade_heart_cache[row["card_number"]] = {
+                        "blade_hearts": value,
+                        "score": row.get("score"),
+                        "card_type": row.get("card_type")
+                    }
             cache_offset += len(cache_rows)
         detail_count = 0
         converted_cards = []
@@ -192,7 +196,7 @@ def main():
             card_number = sample.get("card_number")
             detail_card = {}
             if card_number in blade_heart_cache:
-                detail_card = {"blade_heart": blade_heart_cache[card_number]}
+                detail_card = {"blade_heart": blade_heart_cache[card_number]["blade_hearts"]["raw"]}
             elif detail_count < 100:
                 detail_count += 1
                 detail_url = f"https://llofficial-cardgame.com/manage/card-list-user/detail?id={sample['id']}"
@@ -215,11 +219,19 @@ def main():
                 "image_url": sample.get("picture"),
                 "colors": {"raw": sample.get("color")},
                 "hearts": {"raw": sample.get("heart")},
-                "blade_hearts": {"raw": detail_card.get("blade_heart"), "verified": "blade_heart" in detail_card},
-                "blade": int(sample["attack"]) if str(sample.get("attack", "")).isdigit() else None,
-                "effect_text": sample.get("text"),
-                "cost": int(sample["cost"]) if str(sample.get("cost", "")).isdigit() else None,
+                            "blade_hearts": {
+                "raw": sample.get("attack") if sample.get("card_kind") == "ライブ" else detail_card.get("blade_heart"),
+                "extra": sample.get("cost") if sample.get("card_kind") == "ライブ" else None,
+                "verified": False
+            },
+            "blade": int(sample["attack"]) if sample.get("card_kind") != "ライブ" and str(sample.get("attack", "")).isdigit() else None,
+            "effect_text": sample.get("text"),
+            "cost": int(sample["cost"]) if sample.get("card_kind") != "ライブ" and str(sample.get("cost", "")).isdigit() else None,
+            "score": int(detail_card["blade_heart"]) if sample.get("card_kind") == "ライブ" and str(detail_card.get("blade_heart", "")).isdigit() else None,
                  }
+            if card_number in blade_heart_cache:
+                converted["blade_hearts"] = blade_heart_cache[card_number]["blade_hearts"]
+                converted["score"] = blade_heart_cache[card_number]["score"]
             converted_cards.append(converted)
         print("CONVERTED CARD:", json.dumps(converted, ensure_ascii=False))
         if not SUPABASE_URL or not SUPABASE_KEY:
