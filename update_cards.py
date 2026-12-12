@@ -195,7 +195,10 @@ def main():
         for sample in all_cards:
             card_number = sample.get("card_number")
             detail_card = {}
-            if card_number in blade_heart_cache:
+            if card_number in blade_heart_cache and not (
+                sample.get("card_kind") == "ライブ"
+                and blade_heart_cache[card_number]["score"] is None
+            ):
                 detail_card = {"blade_heart": blade_heart_cache[card_number]["blade_hearts"]["raw"]}
             elif detail_count < 100:
                 detail_count += 1
@@ -231,7 +234,8 @@ def main():
                  }
             if card_number in blade_heart_cache:
                 converted["blade_hearts"] = blade_heart_cache[card_number]["blade_hearts"]
-                converted["score"] = blade_heart_cache[card_number]["score"]
+                if blade_heart_cache[card_number]["score"] is not None:
+                    converted["score"] = blade_heart_cache[card_number]["score"]
             converted_cards.append(converted)
         print("CONVERTED CARD:", json.dumps(converted, ensure_ascii=False))
         if not SUPABASE_URL or not SUPABASE_KEY:
