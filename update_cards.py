@@ -87,7 +87,7 @@ def live_icons(sample, cached):
 
 def json_request(url, headers=None, payload=None):
     headers = dict(headers or {})
-    headers.setdefault("User-Agent", "Mozilla/5.0")
+    headers.setdefault("User-Agent", "Mozilla/5.0" if url.startswith(API) else "LovecaDeckBuilder/1.0")
     data = None if payload is None else json.dumps(
         payload, ensure_ascii=False
     ).encode("utf-8")
