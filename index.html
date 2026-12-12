@@ -356,12 +356,33 @@ const energyCount = deck.filter(
 title.textContent =
   `メインデッキ（${memberCount + liveCount}/60枚）`;
 
-title.style.whiteSpace = "pre-line";
+title.style.cssText =
+  "font-size:18px;line-height:1.5;margin:16px 0 10px;white-space:normal;";
 
-title.textContent +=
-  `\nメンバー：${memberCount}/48枚` +
-  `\nライブ：${liveCount}/12枚` +
-  `\nエネルギー：${energyCount}/12枚`;
+let summary = document.getElementById("lv-deck-summary");
+
+if (!summary) {
+  summary = document.createElement("div");
+  summary.id = "lv-deck-summary";
+  title.after(summary);
+}
+
+summary.style.cssText =
+  "background:white;border-radius:12px;padding:14px;margin-bottom:12px;";
+
+summary.innerHTML = [
+  ["メンバー", memberCount, 48],
+  ["ライブ", liveCount, 12],
+  ["エネルギー", energyCount, 12]
+].map(([label, count, max]) => `
+  <div style="display:flex;align-items:center;gap:10px;margin:8px 0;font-size:14px;">
+    <span style="width:85px;">${label}</span>
+    <div style="flex:1;height:8px;background:#eee;border-radius:8px;overflow:hidden;">
+      <div style="height:100%;width:${Math.min(count / max * 100, 100)}%;background:${count > max ? "#dc2626" : count === max ? "#ec4899" : "#e5a23b"};border-radius:8px;"></div>
+    </div>
+    <span style="width:50px;text-align:right;">${count}/${max}</span>
+  </div>
+`).join("");
 renderDeckStats();
 list.replaceChildren();
 
