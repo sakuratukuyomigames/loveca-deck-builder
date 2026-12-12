@@ -1568,7 +1568,7 @@ window.lovecaGetCloudDeckUpdatedAt = index => {
     const result = [];
     for (let offset = 0; ; offset += 100) {
       const page = check(await client.from(table)
-        .select("deck_name,cards,updated_at")
+        .select("deck_name,cards,updated_at,representative_card_number")
         .eq("user_id", id)
         .order("deck_name")
         .range(offset, offset + 99));
