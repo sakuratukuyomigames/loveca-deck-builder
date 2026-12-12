@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 API = "https://llofficial-cardgame.com/manage/card-list-user/"
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
 SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
-DETAIL_LIMIT = 100
+DETAIL_LIMIT = 600
 
 UNITS = [
     ("title_1", "Printemps"),
@@ -33,7 +33,7 @@ UNITS = [
 ]
 
 # 公式APIの表記が不明な場合は、自動で確認済みにしない。
-HEART_PATTERN = re.compile(r"(?:ALL|[赤黄緑青紫桃無])[0-9]+")
+HEART_PATTERN = re.compile(r"(?:(?:ALL|[赤黄緑青紫桃無橙])[0-9]+|\[全ブレード\])")
 EXTRA_PATTERN = re.compile(r"(?:ドロー|スコア)[0-9]*")
 
 def as_text(value):
@@ -61,7 +61,7 @@ def verified_member(value):
 
 def live_icons(sample, cached):
     raw = sample.get("attack")
-    extra = sample.get("cost")
+    extra = "-" if sample.get("card_number") == "LL-PR-004-PR" and not as_text(sample.get("cost")) else sample.get("cost")
     valid = known_icon_text(raw, HEART_PATTERN.pattern)
     valid = valid and known_icon_text(extra, EXTRA_PATTERN.pattern)
     if valid:
