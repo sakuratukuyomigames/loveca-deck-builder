@@ -2624,38 +2624,111 @@ if (cloud) {
   cover.style.cursor = "pointer";
   cover.title = "タップして代表カードを変更";
 
-  cover.onclick = async () => {
+  cover.onclick = () => {
     const choices = [...new Map(
       memberCards.map(c => [c.card_number, c])
     ).values()];
 
-    const message = choices.map((c, i) =>
-      `${i + 1}. ${c.name}（${c.cost}コスト）`
-    ).join("\n");
+    const overlay = document.createElement("div");
+    overlay.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;";
 
-    const input = prompt(
-      "代表カードの番号を選択してください\n\n" + message
+    const modal = document.createElement("div");
+    modal.style.cssText =
+      "background:white;border-radius:14px;padding:16px;width:100%;max-width:500px;max-height:85dvh;overflow-y:auto;box-sizing:border-box;";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "代表カードを選択";
+    heading.style.margin = "0 0 8px";
+
+    const description = document.createElement("p");
+    description.textContent = "表示したいカードをタップしてください";
+    description.style.cssText =
+      "font-size:13px;color:#666;margin:0 0 12px;";
+
+    const cardGrid = document.createElement("div");
+    cardGrid.style.cssText =
+      "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;";
+
+    let saving = false;
+
+    for (const c of choices) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.style.cssText =
+        "padding:3px;background:white;border-radius:6px;min-width:0;cursor:pointer;border:2px solid " +
+        (c.card_number === representative.card_number
+          ? "#ec4899" : "#ddd");
+
+      const img = document.createElement("img");
+      img.src =
+        "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" +
+        c.image_url.trim();
+
+      img.alt = c.name || "メンバー";
+      img.loading = "lazy";
+      img.style.cssText =
+        "width:100%;height:auto;display:block;border-radius:3px;";
+
+      const label = document.createElement("div");
+      label.textContent =
+        c.card_number === representative.card_number
+          ? "✓ 選択中"
+          : c.cost + "コスト";
+
+      label.style.cssText =
+        "font-size:11px;padding:4px 0;text-align:center;color:#555;";
+
+      button.append(img, label);
+
+      button.onclick = async () => {
+        if (saving) return;
+        saving = true;
+        modal.style.opacity = "0.6";
+
+        try {
+          await window.lovecaSetCloudDeckRepresentative(
+            option.value,
+            c.card_number
+          );
+
+          overlay.remove();
+          renderList();
+        } catch (e) {
+          saving = false;
+          modal.style.opacity = "1";
+          alert("変更できませんでした：" + e.message);
+        }
+      };
+
+      cardGrid.append(button);
+    }
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "キャンセル";
+    cancel.style.cssText =
+      "width:100%;margin-top:16px;padding:12px;border:0;border-radius:8px;background:#eee;";
+
+    cancel.onclick = () => {
+      if (!saving) overlay.remove();
+    };
+
+    overlay.onclick = e => {
+      if (e.target === overlay && !saving) {
+        overlay.remove();
+      }
+    };
+
+    modal.append(
+      heading,
+      description,
+      cardGrid,
+      cancel
     );
 
-    if (input === null) return;
-
-    const selected = choices[Number(input) - 1];
-
-    if (!selected) {
-      alert("正しい番号を入力してください");
-      return;
-    }
-
-    try {
-      await window.lovecaSetCloudDeckRepresentative(
-        option.value,
-        selected.card_number
-      );
-
-      renderList();
-    } catch (e) {
-      alert("変更できませんでした：" + e.message);
-    }
+    overlay.append(modal);
+    document.body.append(overlay);
   };
 }
   preview.append(cover);
