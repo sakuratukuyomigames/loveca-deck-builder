@@ -2187,5 +2187,293 @@ const entries = Object.entries(saved).map(([name, cards]) => {
   };
 })();
 </script>
+<!-- 保存済みデッキ一覧画面 -->
+<script>
+(() => {
+  const byId = id => document.getElementById(id);
+
+  const searchTab = byId("show-search");
+  const deckTab = byId("show-deck");
+  const searchPage = byId("search-page");
+  const deckPage = byId("deck-page");
+  const localSelect = byId("saved-decks");
+  const cloudSelect = byId("lc-select");
+  const cloudPanel = byId("loveca-cloud");
+
+  if (!searchTab || !deckTab || !searchPage ||
+      !deckPage || !localSelect ||
+      byId("show-saved-decks")) return;
+
+  const tab = document.createElement("button");
+  tab.id = "show-saved-decks";
+  tab.type = "button";
+  tab.textContent = "デッキ一覧";
+  tab.style.cssText = "flex:1;padding:12px;";
+
+  deckTab.after(tab);
+
+  const page = document.createElement("section");
+  page.id = "saved-decks-page";
+  page.hidden = true;
+
+  page.innerHTML = `
+    <div class="lv-list-head">
+      <h2>保存済みデッキ</h2>
+      <span id="lv-list-mode"></span>
+    </div>
+    <div id="lv-list-count"></div>
+    <button id="lv-list-refresh" type="button">
+      一覧更新
+    </button>
+    <div id="lv-saved-grid"></div>
+  `;
+
+  deckPage.after(page);
+
+  const style = document.createElement("style");
+
+  style.textContent = `
+    #saved-decks-page[hidden] {
+      display:none !important;
+    }
+
+    .lv-list-head {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+    }
+
+    .lv-list-head h2 {
+      font-size:20px;
+    }
+
+    #lv-list-mode {
+      background:#fce7f3;
+      color:#be185d;
+      padding:6px 10px;
+      border-radius:20px;
+      font-size:12px;
+      font-weight:bold;
+    }
+
+    #lv-list-count {
+      margin-bottom:10px;
+      color:#666;
+      font-size:14px;
+    }
+
+    #lv-list-refresh {
+      width:100%;
+      min-height:44px;
+      margin-bottom:12px;
+      border-radius:10px;
+    }
+
+    #lv-saved-grid {
+      display:grid;
+      grid-template-columns:1fr;
+      gap:12px;
+    }
+
+    .lv-saved-card {
+      background:white;
+      border-radius:12px;
+      padding:14px;
+      box-shadow:0 2px 6px #00000012;
+    }
+
+    .lv-saved-name {
+      font-size:17px;
+      font-weight:bold;
+      overflow-wrap:anywhere;
+      margin-bottom:12px;
+    }
+
+    .lv-saved-actions {
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:8px;
+    }
+
+    .lv-saved-actions button {
+      min-height:44px;
+      padding:8px;
+      border:0;
+      border-radius:8px;
+      font-size:14px;
+      background:#eee;
+      color:#2684ff;
+    }
+
+    .lv-saved-actions button:first-child {
+      background:#ec4899;
+      color:white;
+      font-weight:bold;
+    }
+
+    .lv-saved-actions button:last-child {
+      color:#c62828;
+    }
+
+    #show-saved-decks.lv-active {
+      background:#ec4899;
+      color:white;
+      font-weight:bold;
+    }
+
+    @media(min-width:700px) {
+      #lv-saved-grid {
+        grid-template-columns:repeat(2,minmax(0,1fr));
+      }
+    }
+  `;
+
+  document.head.append(style);
+
+  const isCloud = () =>
+    !!cloudPanel && !cloudPanel.hidden;
+
+  function renderList() {
+    const cloud = isCloud();
+
+    const select = cloud
+      ? cloudSelect
+      : localSelect;
+
+    const grid = byId("lv-saved-grid");
+
+    grid.replaceChildren();
+
+    byId("lv-list-mode").textContent =
+      cloud ? "クラウド保存" : "端末保存";
+
+    const options = select
+      ? [...select.options].filter(o => o.value !== "")
+      : [];
+
+    byId("lv-list-count").textContent =
+      "保存済み：" + options.length + "件";
+
+    if (!options.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "保存済みデッキがありません。";
+      grid.append(empty);
+      return;
+    }
+
+    for (const option of options) {
+      const name = option.textContent;
+      const item = document.createElement("div");
+
+      item.className = "lv-saved-card";
+
+      const title = document.createElement("div");
+      title.className = "lv-saved-name";
+      title.textContent = name;
+
+      const actions = document.createElement("div");
+      actions.className = "lv-saved-actions";
+
+      const buttons = [
+        ["編集", cloud ? "lc-load" : "load-named-deck"],
+        ["複製", cloud ? "lc-duplicate" : "duplicate-deck"],
+        ["削除", cloud ? "lc-remove" : "delete-named-deck"]
+      ];
+
+      for (const [label, id] of buttons) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.textContent = label;
+
+        button.onclick = () => {
+          if (cloud !== isCloud()) {
+            renderList();
+            return;
+          }
+
+          const current = [...select.options].find(o =>
+            o.value !== "" && o.textContent === name
+          );
+
+          const target = byId(id);
+
+          if (!current || !target || target.disabled) {
+            renderList();
+            return;
+          }
+
+          select.value = current.value;
+
+          // 既存のデッキ管理処理を利用
+          target.click();
+
+          if (label === "編集") {
+            deckTab.click();
+          } else {
+            renderList();
+          }
+        };
+
+        actions.append(button);
+      }
+
+      item.append(title, actions);
+      grid.append(item);
+    }
+  }
+
+  function closeList() {
+    page.hidden = true;
+    tab.classList.remove("lv-active");
+  }
+
+  searchTab.addEventListener("click", closeList);
+  deckTab.addEventListener("click", closeList);
+
+  tab.addEventListener("click", () => {
+    searchPage.style.display = "none";
+    deckPage.style.display = "none";
+
+    page.hidden = false;
+    tab.classList.add("lv-active");
+
+    renderList();
+    window.scrollTo(0, 0);
+  });
+
+  byId("lv-list-refresh").onclick = () => {
+    if (isCloud()) {
+      byId("lc-list")?.click();
+    }
+
+    renderList();
+  };
+
+  const observer = new MutationObserver(() => {
+    if (!page.hidden) renderList();
+  });
+
+  observer.observe(localSelect, {
+    childList:true,
+    subtree:true
+  });
+
+  if (cloudSelect) {
+    observer.observe(cloudSelect, {
+      childList:true,
+      subtree:true
+    });
+  }
+
+  if (cloudPanel) {
+    observer.observe(cloudPanel, {
+      attributes:true,
+      attributeFilter:["hidden"]
+    });
+  }
+})();
+</script>
 </body>
 </html>
