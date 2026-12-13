@@ -125,6 +125,7 @@
     <button type="button" id="lv-deck-image">デッキ画像</button>
     <button type="button" id="lv-deck-stats-toggle" aria-expanded="false" aria-controls="deck-stats">デッキ分析 ▾</button>
     <button type="button" id="lv-decklog-quick" aria-label="DECK LOGを開く（ブックマーク連携）">DECK LOG</button>
+    <button type="button" id="lv-share-deck">共有URL</button>
     <button type="button" id="lv-deck-more-toggle" aria-expanded="false" aria-controls="lv-deck-more" hidden>その他 ▾</button>
   </div>
   <div id="deck-stats" hidden></div>
@@ -411,6 +412,7 @@
     font-size: 13px;
     font-weight: 700;
   }
+  .lv-deck-actions #lv-deck-more-toggle { grid-column: 1 / -1; min-height: 34px; }
   .lv-deck-actions #lv-decklog-quick {
     border-color: #ec4899;
     color: #a82064;
@@ -1257,146 +1259,6 @@ for (const [buttonId, panelId, label] of lvDeckPanels) {
   });
 }
 
-imageButton.addEventListener("click", () => {
-  if (!deck.length) {
-    alert("カードをデッキに追加してください");
-    return;
-  }
-
-  const overlay = document.createElement("div");
-  overlay.style.cssText = "position:fixed;inset:0;background:white;z-index:99999;overflow:auto;padding:8px;box-sizing:border-box;";
-
-  const close = document.createElement("button");
-  close.textContent = "閉じる";
-  close.onclick = () => overlay.remove();
-  overlay.append(close);
-
-  const title = document.createElement("h3");
-  title.textContent = deckNameInput.value || "デッキレシピ";
-  title.style.textAlign = "center";
-  overlay.append(title);
-
-  const total = document.createElement("div");
-  total.textContent = "合計 " + deck.length + "枚";
-  total.style.textAlign = "center";
-  overlay.append(total);
-
-  const counts = new Map();
-
-  for (const card of deck) {
-    const key = card.card_number;
-    if (!counts.has(key)) {
-      counts.set(key, { card, count: 0 });
-    }
-    counts.get(key).count++;
-  }
-
-    const entries = [...counts.values()];
-
-  const isLive = ({ card }) =>
-  String(card.card_type || "") === "ライブ";
-
-const isEnergy = ({ card }) =>
-  String(card.card_type || "") === "エネルギー";
-
-const members = entries
-  .filter(entry => !isLive(entry) && !isEnergy(entry))
-  .sort((a, b) =>
-    Number(a.card.cost || 0) -
-    Number(b.card.cost || 0)
-  );
-
-const lives = entries.filter(isLive);
-const energies = entries.filter(isEnergy);
-  function createSection(label, cards, columns) {
-    const heading = document.createElement("div");
-    const amount = cards.reduce(
-      (sum, entry) => sum + entry.count, 0
-    );
-
-    heading.textContent = label + "（" + amount + "枚）";
-    heading.style.cssText = "font-size:14px;font-weight:bold;margin:8px 0 4px;";
-
-    const grid = document.createElement("div");
-    grid.style.cssText = `display:grid;grid-template-columns:repeat(${columns},minmax(0,1fr));gap:4px;`;
-
-    for (const { card, count } of cards) {
-      const item = document.createElement("div");
-      item.style.cssText = "position:relative;align-self:start;";
-
-      const img = document.createElement("img");
-      img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (card.image_url || "").trim();
-      img.style.cssText = "width:100%;height:auto;display:block;border-radius:3px;";
-
-      const badge = document.createElement("span");
-      badge.textContent = "×" + count;
-      badge.style.cssText = "position:absolute;right:0;bottom:0;background:rgba(0,0,0,0.85);color:white;padding:1px 4px;font-size:12px;font-weight:bold;border-radius:3px;";
-
-      item.append(img, badge);
-      grid.append(item);
-    }
-
-    overlay.append(heading, grid);
-  }
-
-  createSection("メンバー", members, 5);
-  createSection("ライブ", lives, 4);
-  createSection("エネルギー", energies, 6);
-  document.body.append(overlay);
-  const saveButton = document.createElement("button");
-saveButton.textContent = "画像を保存";
-saveButton.style.marginLeft = "8px";
-close.after(saveButton);
-
-saveButton.onclick = async () => {
-  try {
-    if (!window.html2canvas) {
-      await new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.append(script);
-      });
-    }
-
-    const canvas = await html2canvas(overlay, {
-      useCORS: true,
-      scale: 2,
-      backgroundColor: "#ffffff",
-      height: overlay.scrollHeight,
-      onclone: (doc, cloned) => {
-        cloned.style.height = "auto";
-        cloned.style.overflow = "visible";
-        cloned.style.position = "absolute";
-        cloned.querySelectorAll("button").forEach(b => b.remove());
-      }
-    });
-
-    const blob = await new Promise(resolve =>
-  canvas.toBlob(resolve, "image/png")
-);
-
-const file = new File(
-  [blob],
-  (deckNameInput.value || "デッキ") + ".png",
-  { type: "image/png" }
-);
-
-if (navigator.canShare?.({ files: [file] })) {
-  await navigator.share({ files: [file] });
-} else {
-  const preview = document.createElement("img");
-  preview.src = canvas.toDataURL("image/png");
-  preview.style.width = "100%";
-  overlay.replaceChildren(close, preview);
-  alert("画像を長押しして写真に保存してください");
-}
-  } catch (error) {
-    alert("画像の保存に失敗しました");
-  }
-};
-});
 // 公式データにHTMLや改行が含まれても、画面には文字列として表示する。
 function lvEffectText(card) {
   if (typeof card.effect_text !== "string") return "";
@@ -1797,7 +1659,7 @@ element.addEventListener("click", () => {
 
     async function loadCards() {
       if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-        return;
+        return false;
       }
 
       try {
@@ -1833,9 +1695,11 @@ element.addEventListener("click", () => {
         lvRefreshExpansionFilter();
         renderCards();
         renderDeck();
+        return true;
       } catch (error) {
         document.getElementById("status").textContent =
           "読み込みエラー: " + error.message;
+        return false;
       }
     }
 
@@ -2000,7 +1864,7 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
   alert("デッキを複製しました");
 });
 
-    loadCards();
+    const lvShareCatalogPromise = loadCards();
 
 document.getElementById("heart-count-filter").addEventListener("change", renderCards);
 
@@ -4585,6 +4449,357 @@ updateFloatingNav();
       attributeFilter:["hidden"]
     });
   }
+})();
+</script>
+<style>
+.lv-recipe-modal{position:fixed;inset:0;z-index:100020;background:#f4f5f8;overflow:auto;overscroll-behavior:contain;padding:12px 12px calc(22px + env(safe-area-inset-bottom));box-sizing:border-box;color:#222}
+.lv-recipe-shell{max-width:820px;margin:auto}
+.lv-recipe-header{position:sticky;top:-12px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f4f5f8;padding:12px 0;margin-bottom:10px}
+.lv-recipe-header h2{font-size:20px;margin:0}
+.lv-recipe-modal button,.lv-recipe-modal a.lv-recipe-btn{font:inherit;display:inline-flex;align-items:center;justify-content:center;min-height:43px;border:1px solid #d2d5de;border-radius:9px;padding:8px 12px;background:#fff;color:#222;box-sizing:border-box;text-decoration:none;text-align:center;white-space:normal}
+.lv-recipe-modal button.lv-primary{background:#d74392;border-color:#d74392;color:#fff;font-weight:bold}
+.lv-recipe-modal button:disabled{opacity:.45}
+.lv-recipe-modal [hidden]{display:none!important}
+.lv-recipe-card{background:#fff;border-radius:12px;padding:12px;margin:0 0 12px}
+.lv-recipe-card h3{margin:0 0 8px;font-size:19px;overflow-wrap:anywhere}
+.lv-recipe-note{font-size:13px;line-height:1.6;color:#555;overflow-wrap:anywhere;margin:8px 0}
+.lv-recipe-counts{font-size:14px;font-weight:bold;line-height:1.6;overflow-wrap:anywhere}
+.lv-recipe-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.lv-recipe-buttons>*{flex:1 1 auto}
+.lv-recipe-link{width:100%;box-sizing:border-box;border:1px solid #d2d5de;border-radius:8px;padding:10px;font-size:16px;background:#fff;color:#333}
+.lv-recipe-grid{display:grid;gap:4px;align-items:start}
+.lv-recipe-tile{position:relative;min-width:0;background:#f4f5f8;border-radius:4px;overflow:hidden}
+.lv-recipe-tile img{display:block;width:100%;height:auto}
+.lv-recipe-tile span{position:absolute;bottom:0;right:0;background:#000d;color:#fff;border-radius:4px 0 0 0;padding:2px 5px;font-weight:bold;font-size:13px}
+.lv-recipe-section{font-size:14px;font-weight:bold;margin:12px 0 5px}
+.lv-recipe-png{display:block;width:100%;height:auto;border:1px solid #eee;box-sizing:border-box;border-radius:6px;-webkit-touch-callout:default;user-select:auto}
+</style>
+<script>
+(() => {
+  "use strict";
+  const PREFIX = "#lvdeck=";
+  const PUBLIC_URL = "https://loveca-deck-builder.pages.dev/";
+  const IMAGE_BASE = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/";
+  const TYPES = [["メンバー",48,5],["ライブ",12,4],["エネルギー",12,6]];
+  const MAX_CARDS = 500, MAX_HASH = 16000;
+  let currentModal = null;
+  let receiveSerial = 0;
+  const el = (tag, text, cls) => {
+    const n = document.createElement(tag);
+    if (text !== undefined) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  };
+  function button(text, action, primary = false) {
+    const b = el("button",text,primary ? "lv-primary" : undefined);
+    b.type = "button"; b.onclick = action; return b;
+  }
+  const titleOf = () => deckNameInput.value.trim() || "名称未設定デッキ";
+  function counts(cards) {
+    return TYPES.map(([type,limit]) => [type,cards.filter(c => c.card_type === type).length,limit]);
+  }
+  function countLine(cards) {
+    const c = counts(cards);
+    const ready = c.every(([,n,max])=>n===max);
+    return c.map(([t,n,max])=>t+" "+n+"/"+max).join(" / ")+"　"+(ready ? "構築完了（枚数）" : "未完成（枚数）");
+  }
+  function grouped(cards) {
+    const rows = new Map();
+    for (const c of cards) {
+      if (!rows.has(c.card_number)) rows.set(c.card_number,{card:c,count:0});
+      rows.get(c.card_number).count++;
+    }
+    return TYPES.map(([type,,columns])=>({
+      type,columns,
+      rows:[...rows.values()].filter(r=>r.card.card_type===type)
+        .sort(type==="メンバー" ? (a,b)=>Number(a.card.cost||0)-Number(b.card.cost||0) : ()=>0)
+    }));
+  }
+  function validatePayload(data) {
+    if (!data || data.v!==1 || typeof data.n!=="string" || !data.n.trim() ||
+      data.n.length>200 || !Array.isArray(data.c) || !data.c.length || data.c.length>MAX_CARDS)
+      throw new Error("共有URLの形式が正しくありません。");
+    const seen=new Set(); let total=0;
+    for (const row of data.c) {
+      if (!Array.isArray(row) || row.length!==2 || typeof row[0]!=="string" ||
+          !row[0].trim() || row[0].length>120 || seen.has(row[0]) ||
+          !Number.isSafeInteger(row[1]) || row[1]<1 || row[1]>MAX_CARDS)
+        throw new Error("カード番号または枚数が正しくありません。");
+      seen.add(row[0]); total+=row[1];
+      if (total>MAX_CARDS) throw new Error("共有できるのは500枚までです。");
+    }
+    return data;
+  }
+  function makeLink(cards,name) {
+    if (!cards.length) throw new Error("カードをデッキに追加してください。");
+    const map=new Map();
+    for (const card of cards) {
+      if (!TYPES.some(([type])=>type===card.card_type))
+        throw new Error("種類が不明なカードを含んでいます。");
+      map.set(card.card_number,(map.get(card.card_number)||0)+1);
+    }
+    const data=validatePayload({v:1,n:name,c:[...map]});
+    const bytes=new TextEncoder().encode(JSON.stringify(data));
+    let raw=""; for (const byte of bytes) raw+=String.fromCharCode(byte);
+    const encoded=btoa(raw).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    if (encoded.length>MAX_HASH) throw new Error("デッキが大きすぎて共有URLを作成できません。");
+    return PUBLIC_URL+PREFIX+encoded;
+  }
+  function decode(hash) {
+    const token=hash.slice(PREFIX.length);
+    if (!token || token.length>MAX_HASH || !/^[A-Za-z0-9_-]+$/.test(token))
+      throw new Error("共有URLが壊れているか、長すぎます。");
+    const raw=atob(token.replace(/-/g,"+").replace(/_/g,"/"));
+    return validatePayload(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(raw,ch=>ch.charCodeAt(0)))));
+  }
+  function clearShareHash() {
+    if (location.hash.startsWith(PREFIX)) history.replaceState(history.state,"",location.pathname+location.search);
+  }
+  function modal(heading, received=false) {
+    if (currentModal) currentModal.close(false);
+    const root=el("div",undefined,"lv-recipe-modal");
+    root.setAttribute("role","dialog"); root.setAttribute("aria-modal","true"); root.setAttribute("aria-label",heading);
+    const oldOverflow=document.body.style.overflow;
+    const oldFocus=document.activeElement;
+    const shell=el("div",undefined,"lv-recipe-shell");
+    const header=el("div",undefined,"lv-recipe-header");
+    const h=el("h2",heading);
+    const content=el("div");
+    const view={root,content,closed:false,cleanup:[],close(clear=received) {
+      if(view.closed)return;
+      view.closed=true; for(const f of view.cleanup)f();
+      root.remove(); document.body.style.overflow=oldOverflow;
+      if(currentModal===view)currentModal=null;
+      if(clear)clearShareHash();
+      oldFocus?.focus?.({preventScroll:true});
+    }};
+    const close=button("閉じる",()=>view.close());
+    header.append(h,close); shell.append(header,content); root.append(shell);
+    root.addEventListener("keydown",e=>{
+      if(e.key==="Escape"){e.preventDefault();view.close();}
+      if(e.key==="Tab"){
+        const list=[...root.querySelectorAll("button:not(:disabled),input,a[href]")].filter(n=>n.getClientRects().length);
+        const first=list[0],last=list.at(-1);
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}
+        else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}
+      }
+    });
+    document.body.style.overflow="hidden"; document.body.append(root);
+    currentModal=view; close.focus({preventScroll:true}); return view;
+  }
+  function infoBlock(name,cards) {
+    const block=el("div",undefined,"lv-recipe-card");
+    block.append(el("h3",name),el("div", countLine(cards),"lv-recipe-counts"));
+    return block;
+  }
+  function imageUrl(card) {
+    const path=typeof card.image_url==="string" ? card.image_url.trim() : "";
+    if(!path || /[\\?#]/.test(path) || path.split("/").some(p=>p===".."||p==="."||!p)) return null;
+    try {
+      const u=new URL(IMAGE_BASE+path);
+      return u.href.startsWith(IMAGE_BASE) ? u.href : null;
+    } catch {return null;}
+  }
+  function visualGrid(cards) {
+    const block=el("div",undefined,"lv-recipe-card");
+    for (const {type,columns,rows} of grouped(cards)) {
+      block.append(el("div",type+"（"+rows.reduce((s,r)=>s+r.count,0)+"枚）","lv-recipe-section"));
+      const grid=el("div",undefined,"lv-recipe-grid");
+      grid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";
+      for(const {card,count} of rows) {
+        const tile=el("div",undefined,"lv-recipe-tile");
+        const img=el("img"); img.alt=card.name||card.card_number;
+        const src=imageUrl(card); if(src) img.src=src;
+        tile.append(img,el("span","×"+count));grid.append(tile);
+      }
+      block.append(grid);
+    }
+    return block;
+  }
+  function shareTools(cards,name,container) {
+    let url;
+    try{url=makeLink(cards,name);}catch(e){container.append(el("p",e.message,"lv-recipe-note"));return;}
+    const input=el("input",undefined,"lv-recipe-link");input.type="text";input.readOnly=true;input.value=url;
+    input.setAttribute("aria-label","共有URL");input.onclick=()=>input.select();
+    const status=el("p","","lv-recipe-note");status.setAttribute("role","status");
+    const row=el("div",undefined,"lv-recipe-buttons");
+    row.append(button("URLをコピー",async ()=>{
+      try{await navigator.clipboard.writeText(url);status.textContent="共有URLをコピーしました。";}
+      catch{input.focus();input.select();status.textContent="URLを選択しました。長押ししてコピーしてください。";}
+    },true));
+    if(typeof navigator.share==="function") row.append(button("共有する",async ()=>{
+      try{await navigator.share({title:name,url});}
+      catch(e){if(e.name!=="AbortError")status.textContent="共有できませんでした。URLをコピーしてください。";}
+    }));
+    container.append(input,row,status,el("p","URLを知っている人はログイン不要で閲覧できます。デッキ名・カード番号・枚数のみをURLに含み、以後の編集内容は反映されません。発行したURLを無効化することはできません。","lv-recipe-note"));
+  }
+
+  function loadArt(card) {
+    return new Promise((resolve,reject)=>{
+      const src=imageUrl(card);
+      if(!src){reject(new Error("画像URLがありません"));return;}
+      const img=new Image();let timer;
+      const finish=(err)=>{clearTimeout(timer);img.onload=null;img.onerror=null;err?reject(err):resolve(img);};
+      timer=setTimeout(()=>finish(new Error("画像の読み込みがタイムアウトしました")),12000);
+      img.crossOrigin="anonymous";
+      img.onload=()=>finish(img.naturalWidth&&img.naturalHeight?null:new Error("画像が空です"));
+      img.onerror=()=>finish(new Error("画像を読み込めません"));
+      img.src=src;
+    });
+  }
+  function clipText(ctx,str,maxWidth) {
+    if(ctx.measureText(str).width<=maxWidth)return str;
+    const chars=[...str];while(chars.length&&ctx.measureText(chars.join("")+"…").width>maxWidth)chars.pop();
+    return chars.join("")+"…";
+  }
+  async function renderPng(cards,name,view,status) {
+    if(cards.length>MAX_CARDS)throw new Error("画像出力は500枚までです。");
+    const sections=grouped(cards);
+    if(sections.reduce((n,s)=>n+s.rows.reduce((a,r)=>a+r.count,0),0)!==cards.length)
+      throw new Error("種類が不明なカードが含まれています。");
+    const rows=sections.flatMap(s=>s.rows);let next=0,done=0;const bad=[];
+    await Promise.all(Array.from({length:Math.min(6,rows.length)},async()=>{
+      while(next<rows.length&&!view.closed){
+        const row=rows[next++];
+        try{row.img=await loadArt(row.card);}catch{bad.push(row.card.card_number);}
+        done++;if(!view.closed)status.textContent="画像を準備中… "+done+"/"+rows.length+"種類";
+      }
+    }));
+    if(view.closed)return null;
+    if(bad.length)throw new Error(bad.length+"種類の画像を取得できませんでした（通信または画像配信元の制限）。カード画像が欠けたPNGの生成は行いません。");
+    const W=1200,M=24,G=9,headerH=125,headingH=48,sectionGap=18;
+    let y=headerH;
+    for(const s of sections){
+      s.y=y;y+=headingH;
+      s.w=(W-2*M-(s.columns-1)*G)/s.columns;s.layout=[];
+      for(let i=0;i<s.rows.length;i+=s.columns){
+        const slice=s.rows.slice(i,i+s.columns);
+        const h=Math.max(...slice.map(r=>s.w*r.img.naturalHeight/r.img.naturalWidth));
+        s.layout.push({y,h,rows:slice});y+=h+G;
+      }
+      y+=sectionGap;
+    }
+    const H=Math.ceil(y+M);
+    if(H>16000||W*H>15000000)throw new Error("画像が長すぎます。カード種類を減らしてから出力してください。");
+    const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("この端末では画像を生成できません。");
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#d74392";ctx.fillRect(0,0,W,8);
+    ctx.fillStyle="#222";ctx.font="bold 38px sans-serif";ctx.textBaseline="top";
+    ctx.fillText(clipText(ctx,name,W-2*M),M,26);
+    ctx.font="25px sans-serif";ctx.fillStyle="#555";ctx.fillText(clipText(ctx,countLine(cards),W-2*M),M,80);
+    for(const s of sections){
+      ctx.fillStyle="#9e275f";ctx.font="bold 27px sans-serif";
+      ctx.fillText(s.type+"（"+s.rows.reduce((n,r)=>n+r.count,0)+"枚）",M,s.y+4);
+      ctx.fillStyle="#edd4e1";ctx.fillRect(M,s.y+37,W-2*M,2);
+      for(const line of s.layout){
+        line.rows.forEach((r,i)=>{
+          const x=M+i*(s.w+G),h=s.w*r.img.naturalHeight/r.img.naturalWidth;
+          ctx.drawImage(r.img,x,line.y,s.w,h);
+          ctx.font="bold 29px sans-serif";const qty="×"+r.count;
+          const bw=Math.ceil(ctx.measureText(qty).width+18);
+          ctx.fillStyle="rgba(0,0,0,.87)";ctx.fillRect(x+s.w-bw,line.y+h-39,bw,39);
+          ctx.fillStyle="#fff";ctx.fillText(qty,x+s.w-bw+9,line.y+h-35);
+        });
+      }
+    }
+    const blob=await new Promise((resolve,reject)=>{try{canvas.toBlob(b=>b?resolve(b):reject(new Error("PNGの生成に失敗しました。")),"image/png");}catch(e){reject(e);}});
+    canvas.width=0;canvas.height=0;
+    return blob;
+  }
+  function imageTools(cards,name,view,container) {
+    const tools=el("div",undefined,"lv-recipe-card");
+    const status=el("p","画像を準備中…","lv-recipe-note");status.setAttribute("role","status");
+    const row=el("div",undefined,"lv-recipe-buttons");
+    const preview=el("img",undefined,"lv-recipe-png");preview.alt=name+"のデッキ画像";preview.hidden=true;
+    const grid=visualGrid(cards);
+    let blobUrl=null,file=null,busy=false;
+    const save=button("画像を保存",async()=>{
+      if(!file||!blobUrl)return;
+      try {
+        if(typeof navigator.share==="function"&&navigator.canShare?.({files:[file]})){
+          await navigator.share({files:[file]});
+          status.textContent="共有メニューで「画像を保存」を選択すると写真に保存できます。";return;
+        }
+      } catch(e){if(e.name==="AbortError")return;}
+      const a=el("a");a.href=blobUrl;a.download=file.name;document.body.append(a);a.click();a.remove();
+      status.textContent="写真に保存する場合は、下の画像を長押ししてください。";
+    },true);
+    save.disabled=true;
+    const download=el("a","PNGをダウンロード","lv-recipe-btn");download.hidden=true;
+    const retry=button("再試行",()=>prepare());retry.hidden=true;
+    row.append(save,download,retry);
+    tools.append(status,row,preview);container.append(tools,grid);
+    view.cleanup.push(()=>{if(blobUrl)URL.revokeObjectURL(blobUrl);});
+    async function prepare(){
+      if(busy||view.closed)return;
+      busy=true;retry.hidden=true;save.disabled=true;
+      status.textContent="画像を準備中…";
+      try{
+        const blob=await renderPng(cards,name,view,status);
+        if(!blob||view.closed)return;
+        const filename=([...name.replace(/[\\/:*?"<>|\x00-\x1f]/g,"_")].slice(0,80).join("").trim()||"デッキ")+".png";
+        file=new File([blob],filename,{type:"image/png"});blobUrl=URL.createObjectURL(blob);
+        preview.src=blobUrl;preview.hidden=false;
+        download.href=blobUrl;download.download=filename;download.hidden=false;save.disabled=false;grid.hidden=true;
+        status.textContent="PNG画像ができました。「画像を保存」または下の画像を長押しして写真に保存してください。";
+      }catch(e){
+        if(!view.closed){status.textContent=(e.message||"画像の保存に失敗しました。")+" 再試行するか、下の一覧をスクリーンショットで保存できます。";retry.hidden=false;}
+      }finally{busy=false;}
+    }
+    prepare();
+  }
+  document.getElementById("lv-deck-image").addEventListener("click",()=>{
+    if(!deck.length){alert("カードをデッキに追加してください。");return;}
+    const cards=deck.slice(),name=titleOf(),view=modal("デッキ画像");
+    view.content.append(infoBlock(name,cards));imageTools(cards,name,view,view.content);
+  });
+  document.getElementById("lv-share-deck").addEventListener("click",()=>{
+    if(!deck.length){alert("カードをデッキに追加してください。");return;}
+    const cards=deck.slice(),name=titleOf(),view=modal("デッキ共有");
+    const block=infoBlock(name,cards);view.content.append(block);shareTools(cards,name,block);
+  });
+  async function receive(){
+    const serial=++receiveSerial;
+    if(!location.hash.startsWith(PREFIX))return;
+    const hash=location.hash,view=modal("共有デッキ",true);
+    const status=el("p","カード情報を読み込んでいます…","lv-recipe-note");view.content.append(status);
+    try{
+      const data=decode(hash);
+      if(!await lvShareCatalogPromise)throw new Error("カード情報を取得できません。通信状態を確認して、ページを再読み込みしてください。");
+      if(view.closed||serial!==receiveSerial||location.hash!==hash)return;
+      const map=new Map(allCards.map(c=>[c.card_number,c]));
+      const cards=[],missing=[];
+      for(const [number,n] of data.c){
+        const card=map.get(number);
+        if(!card||!TYPES.some(([type])=>type===card.card_type))missing.push(number+" ×"+n);
+        else for(let i=0;i<n;i++)cards.push(card);
+      }
+      view.content.replaceChildren();
+      if(missing.length){
+        const block=el("div",undefined,"lv-recipe-card");
+        block.append(el("h3",data.n),el("p","未登録カードがあるため、画像出力・編集への取り込みはできません。","lv-recipe-note"),el("p",missing.join("、"),"lv-recipe-note"));
+        view.content.append(block,visualGrid(cards));return;
+      }
+      const block=infoBlock(data.n,cards);
+      const actions=el("div",undefined,"lv-recipe-buttons");
+      const image=button("デッキ画像",()=>{
+        image.disabled=true;const area=el("div");grid.replaceWith(area);
+        imageTools(cards,data.n,view,area);
+      });
+      actions.append(image,button("編集に取り込む",()=>{
+        if(deck.length&&!confirm("編集中のデッキは置き換わります。保存済みデッキは変更しません。取り込みますか？"))return;
+        deck=structuredClone(cards);
+        deckNameInput.value=data.n.slice(0,196)+" コピー";
+        saveDeck();localStorage.setItem("loveca-deck-name",deckNameInput.value);
+        renderDeck();view.close(true);document.getElementById("show-deck").click();
+      },true));
+      block.append(actions,el("p","閲覧中は保存済みデッキや編集中のデッキを変更しません。","lv-recipe-note"));
+      const grid=visualGrid(cards);view.content.append(block,grid);
+    }catch(e){if(!view.closed)status.textContent=e.message||"共有URLを読み込めませんでした。";}
+  }
+  window.addEventListener("hashchange",receive);
+  receive();
 })();
 </script>
 </body>
