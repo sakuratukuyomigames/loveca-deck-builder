@@ -131,149 +131,203 @@
 </div>
 <div id="search-page">
 
-<select id="kind-filter">
-  <option value="">すべての種類</option>
-  <option value="メンバー">メンバー</option>
-  <option value="ライブ">ライブ</option>
-  <option value="エネルギー">エネルギー</option>
-</select>
-<select id="series-filter">
-  <option value="">すべてのシリーズ</option>
-  <option value="PL!-">μ's</option>
-  <option value="PL!S-">Aqours</option>
-  <option value="PL!N-">虹ヶ咲</option>
-  <option value="PL!SP-">Liella!</option>
-  <option value="PL!HS-">蓮ノ空</option>
-</select>
-<select id="unit-filter">
-  <option value="">すべてのユニット</option>
-  <option value="Printemps">Printemps</option>
-  <option value="lily white">lily white</option>
-  <option value="BiBi">BiBi</option>
-  <option value="CYaRon!">CYaRon!</option>
-  <option value="AZALEA">AZALEA</option>
-  <option value="Guilty Kiss">Guilty Kiss</option>
-  <option value="DiverDiva">DiverDiva</option>
-  <option value="A・ZU・NA">A・ZU・NA</option>
-  <option value="QU4RTZ">QU4RTZ</option>
-  <option value="R3BIRTH">R3BIRTH</option>
-  <option value="CatChu!">CatChu!</option>
-  <option value="KALEIDOSCORE">KALEIDOSCORE</option>
-  <option value="5yncri5e!">5yncri5e!</option>
-  <option value="スリーズブーケ">スリーズブーケ</option>
-  <option value="DOLLCHESTRA">DOLLCHESTRA</option>
-  <option value="みらくらぱーく！">みらくらぱーく！</option>
-  <option value="Edel Note">Edel Note</option>
-</select>
-<select id="cost-filter">
-  <option value="">すべてのコスト</option>
-  <option value="0">0コスト</option>
-  <option value="1">1コスト</option>
-  <option value="2">2コスト</option>
-  <option value="3">3コスト</option>
-  <option value="4">4コスト</option>
-  <option value="5">5コスト</option>
-  <option value="6">6コスト</option>
-  <option value="7">7コスト</option>
-  <option value="8">8コスト</option>
-  <option value="9">9コスト</option>
-  <option value="10">10コスト</option>
-  <option value="11">11コスト</option>
-  <option value="12">12コスト</option>
-  <option value="13">13コスト</option>
-  <option value="14">14コスト</option>
-  <option value="15">15コスト</option>
-  <option value="16">16コスト</option>
-  <option value="17">17コスト</option>
-  <option value="18">18コスト</option>
-  <option value="19">19コスト</option>
-  <option value="20">20コスト</option>
-</select>
-
-<select id="blade-filter">
-  <option value="">すべてのブレード</option>
-  <option value="0">0ブレード</option>
-  <option value="1">1ブレード</option>
-  <option value="2">2ブレード</option>
-  <option value="3">3ブレード</option>
-  <option value="4">4ブレード</option>
-  <option value="5">5ブレード</option>
-  <option value="6">6ブレード</option>
-  <option value="7">7ブレード</option>
-  <option value="8">8ブレード</option>
-  <option value="9">9ブレード</option>
-  <option value="10">10ブレード</option>
-</select>
-
-<select id="heart-filter">
-  <option value="">すべてのハート</option>
-  <option value="赤">赤ハート</option>
-  <option value="黄">黄ハート</option>
-  <option value="緑">緑ハート</option>
-  <option value="青">青ハート</option>
-  <option value="紫">紫ハート</option>
-  <option value="桃">桃ハート</option>
-  <option value="ALL">ALLハート</option>
-</select>
-
-<select id="heart-count-filter">
-  <option value="1">1個以上</option>
-  <option value="2">2個以上</option>
-  <option value="3">3個以上</option>
-  <option value="4">4個以上</option>
-  <option value="5">5個以上</option>
-  <option value="6">6個以上</option>
-</select>
-
 <div class="lv-card-filters">
-  <select id="live-score-filter" aria-label="ライブスコア">
-    <option value="">すべてのライブスコア</option>
-  </select>
-  <select id="blade-heart-filter" aria-label="ブレードハート">
-    <option value="">すべてのブレードハート</option>
-    <option value="赤">赤ブレードハート</option>
-    <option value="黄">黄ブレードハート</option>
-    <option value="緑">緑ブレードハート</option>
-    <option value="青">青ブレードハート</option>
-    <option value="紫">紫ブレードハート</option>
-    <option value="桃">桃ブレードハート</option>
-    <option value="橙">橙ブレードハート</option>
-    <option value="無">無色ブレードハート</option>
-    <option value="ALL">ALLハート</option>
-    <option value="ドロー">ドロー</option>
-    <option value="スコア">加点音符</option>
-    <option value="全ブレード">全ブレード</option>
-    <option value="none">ブレードハートなし</option>
-  </select>
-  <select id="blade-heart-count-filter" aria-label="ブレードハート数">
-    <option value="1">1個以上</option>
-    <option value="2">2個以上</option>
-    <option value="3">3個以上</option>
-    <option value="4">4個以上</option>
-    <option value="5">5個以上</option>
-    <option value="6">6個以上</option>
-  </select>
+  <div class="lv-filter-grid">
+    <div class="lv-filter-field">
+      <label for="kind-filter">カード種類</label>
+      <select id="kind-filter">
+        <option value="">すべて</option>
+        <option value="メンバー">メンバー</option>
+        <option value="ライブ">ライブ</option>
+        <option value="エネルギー">エネルギー</option>
+      </select>
+    </div>
+    <div class="lv-filter-field">
+      <label for="series-filter">シリーズ</label>
+      <select id="series-filter">
+        <option value="">すべて</option>
+        <option value="PL!-">μ's</option>
+        <option value="PL!S-">Aqours</option>
+        <option value="PL!N-">虹ヶ咲</option>
+        <option value="PL!SP-">Liella!</option>
+        <option value="PL!HS-">蓮ノ空</option>
+      </select>
+    </div>
+    <div class="lv-filter-field">
+      <label for="unit-filter">ユニット</label>
+      <select id="unit-filter">
+        <option value="">すべて</option>
+        <option value="Printemps">Printemps</option>
+        <option value="lily white">lily white</option>
+        <option value="BiBi">BiBi</option>
+        <option value="CYaRon!">CYaRon!</option>
+        <option value="AZALEA">AZALEA</option>
+        <option value="Guilty Kiss">Guilty Kiss</option>
+        <option value="DiverDiva">DiverDiva</option>
+        <option value="A・ZU・NA">A・ZU・NA</option>
+        <option value="QU4RTZ">QU4RTZ</option>
+        <option value="R3BIRTH">R3BIRTH</option>
+        <option value="CatChu!">CatChu!</option>
+        <option value="KALEIDOSCORE">KALEIDOSCORE</option>
+        <option value="5yncri5e!">5yncri5e!</option>
+        <option value="スリーズブーケ">スリーズブーケ</option>
+        <option value="DOLLCHESTRA">DOLLCHESTRA</option>
+        <option value="みらくらぱーく！">みらくらぱーく！</option>
+        <option value="Edel Note">Edel Note</option>
+      </select>
+    </div>
+    <div class="lv-filter-field">
+      <label for="cost-filter">コスト</label>
+      <select id="cost-filter">
+        <option value="">すべて</option>
+        <option value="0">0コスト</option>
+        <option value="1">1コスト</option>
+        <option value="2">2コスト</option>
+        <option value="3">3コスト</option>
+        <option value="4">4コスト</option>
+        <option value="5">5コスト</option>
+        <option value="6">6コスト</option>
+        <option value="7">7コスト</option>
+        <option value="8">8コスト</option>
+        <option value="9">9コスト</option>
+        <option value="10">10コスト</option>
+        <option value="11">11コスト</option>
+        <option value="12">12コスト</option>
+        <option value="13">13コスト</option>
+        <option value="14">14コスト</option>
+        <option value="15">15コスト</option>
+        <option value="16">16コスト</option>
+        <option value="17">17コスト</option>
+        <option value="18">18コスト</option>
+        <option value="19">19コスト</option>
+        <option value="20">20コスト</option>
+      </select>
+    </div>
+    <div class="lv-filter-field">
+      <label for="blade-filter">ブレード数</label>
+      <select id="blade-filter">
+        <option value="">すべて</option>
+        <option value="0">0本</option>
+        <option value="1">1本</option>
+        <option value="2">2本</option>
+        <option value="3">3本</option>
+        <option value="4">4本</option>
+        <option value="5">5本</option>
+        <option value="6">6本</option>
+        <option value="7">7本</option>
+        <option value="8">8本</option>
+        <option value="9">9本</option>
+        <option value="10">10本</option>
+      </select>
+    </div>
+    <div class="lv-filter-field">
+      <label for="live-score-filter">ライブスコア</label>
+      <select id="live-score-filter" aria-label="ライブスコア">
+          <option value="">すべて</option>
+        </select>
+    </div>
+  </div>
+  <div class="lv-filter-heart-group">
+    <label for="heart-filter">ハート（所持・必要）</label>
+    <div class="lv-filter-heart-row">
+      <select id="heart-filter">
+        <option value="">すべての色</option>
+        <option value="赤">赤ハート</option>
+        <option value="黄">黄ハート</option>
+        <option value="緑">緑ハート</option>
+        <option value="青">青ハート</option>
+        <option value="紫">紫ハート</option>
+        <option value="桃">桃ハート</option>
+        <option value="ALL">ALLハート</option>
+      </select>
+      <select id="heart-count-filter" aria-label="ハートの個数">
+        <option value="1">1個以上</option>
+        <option value="2">2個以上</option>
+        <option value="3">3個以上</option>
+        <option value="4">4個以上</option>
+        <option value="5">5個以上</option>
+        <option value="6">6個以上</option>
+      </select>
+    </div>
+  </div>
+  <div class="lv-filter-blade-heart">
+    <label for="blade-heart-filter">ブレードハート</label>
+    <select id="blade-heart-filter" aria-label="ブレードハート">
+        <option value="">すべてのブレードハート</option>
+        <option value="赤">赤ブレードハート</option>
+        <option value="黄">黄ブレードハート</option>
+        <option value="緑">緑ブレードハート</option>
+        <option value="青">青ブレードハート</option>
+        <option value="紫">紫ブレードハート</option>
+        <option value="桃">桃ブレードハート</option>
+        <option value="橙">橙ブレードハート</option>
+        <option value="無">無色ブレードハート</option>
+        <option value="ALL">ALLハート</option>
+        <option value="ドロー">ドロー</option>
+        <option value="スコア">加点音符</option>
+        <option value="全ブレード">全ブレード</option>
+        <option value="none">ブレードハートなし</option>
+      </select>
+  </div>
 </div>
 <style>
   .lv-card-filters {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
-    margin: 10px 0;
+    gap: 10px;
+    margin: 12px 0;
+    padding: 12px;
+    border: 1px solid #e4e6eb;
+    border-radius: 12px;
+    background: #fff;
+  }
+  .lv-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+  .lv-filter-field,
+  .lv-filter-heart-group,
+  .lv-filter-blade-heart {
+    min-width: 0;
+  }
+  .lv-card-filters label {
+    display: block;
+    margin-bottom: 5px;
+    color: #374151;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.4;
   }
   .lv-card-filters select {
+    display: block;
+    width: 100%;
     min-width: 0;
-    max-width: 100%;
     min-height: 40px;
     box-sizing: border-box;
-    font-size: 14px;
-    border: 1px solid #ddd;
+    padding: 6px;
+    border: 1px solid #d6d9e0;
     border-radius: 8px;
-    background: #fff;
-    padding: 4px 8px;
+    background: #f8f9fb;
     color: #222;
+    font-size: 16px;
   }
-  #live-score-filter { grid-column: 1 / -1; }
+  .lv-filter-heart-group {
+    border-top: 1px solid #e4e6eb;
+    padding-top: 10px;
+  }
+  .lv-filter-heart-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 110px);
+    gap: 8px;
+  }
+  .lv-filter-blade-heart {
+    border-top: 1px solid #e4e6eb;
+    padding-top: 10px;
+  }
+  .lv-filter-blade-heart label { color: #a82064; }
+  @media (max-width: 360px) {
+    .lv-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   #deck-stats {
     margin: 10px 0;
     padding: 10px 12px;
@@ -439,7 +493,7 @@ function lvRefreshScoreFilter() {
     .map(card => Number(card.score))
     .filter(n => Number.isFinite(n) && n >= 0))]
     .sort((a, b) => a - b);
-  select.replaceChildren(new Option("すべてのライブスコア", ""));
+  select.replaceChildren(new Option("すべて", ""));
   for (const score of values) select.add(new Option(score + "点", String(score)));
   if (values.map(String).includes(current)) select.value = current;
 }
@@ -757,7 +811,7 @@ const selectedHeartCount =
 const selectedSeries = document.getElementById("series-filter").value;
 const selectedScore = document.getElementById("live-score-filter").value;
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
-const selectedBladeHeartCount = Number(document.getElementById("blade-heart-count-filter").value);
+const selectedBladeHeartCount = 1;
 const filtered = allCards.filter(card => {
   if (selectedSeries !== "" &&
     !String(card.card_number || "").startsWith(selectedSeries)) {
@@ -1076,7 +1130,7 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 document.getElementById("heart-count-filter").addEventListener("change", renderCards);
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
-for (const id of ["live-score-filter", "blade-heart-filter", "blade-heart-count-filter"]) {
+for (const id of ["live-score-filter", "blade-heart-filter"]) {
   document.getElementById(id).addEventListener("change", renderCards);
 }
 function showCardDetail(card) {
