@@ -225,6 +225,67 @@
   <option value="6">6個以上</option>
 </select>
 
+<div class="lv-card-filters">
+  <select id="live-score-filter" aria-label="ライブスコア">
+    <option value="">すべてのライブスコア</option>
+  </select>
+  <select id="blade-heart-filter" aria-label="ブレードハート">
+    <option value="">すべてのブレードハート</option>
+    <option value="赤">赤ブレードハート</option>
+    <option value="黄">黄ブレードハート</option>
+    <option value="緑">緑ブレードハート</option>
+    <option value="青">青ブレードハート</option>
+    <option value="紫">紫ブレードハート</option>
+    <option value="桃">桃ブレードハート</option>
+    <option value="橙">橙ブレードハート</option>
+    <option value="無">無色ブレードハート</option>
+    <option value="ALL">ALLハート</option>
+    <option value="ドロー">ドロー</option>
+    <option value="スコア">加点音符</option>
+    <option value="全ブレード">全ブレード</option>
+    <option value="none">ブレードハートなし</option>
+  </select>
+  <select id="blade-heart-count-filter" aria-label="ブレードハート数">
+    <option value="1">1個以上</option>
+    <option value="2">2個以上</option>
+    <option value="3">3個以上</option>
+    <option value="4">4個以上</option>
+    <option value="5">5個以上</option>
+    <option value="6">6個以上</option>
+  </select>
+</div>
+<style>
+  .lv-card-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    margin: 10px 0;
+  }
+  .lv-card-filters select {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 40px;
+    box-sizing: border-box;
+    font-size: 14px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background: #fff;
+    padding: 4px 8px;
+    color: #222;
+  }
+  #live-score-filter { grid-column: 1 / -1; }
+  #deck-stats {
+    margin: 10px 0;
+    padding: 10px 12px;
+    background: #fff;
+    border-radius: 10px;
+    line-height: 1.65;
+    font-size: 13px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .lv-card-icon-details { white-space: pre-wrap; line-height: 1.45; }
+</style>
     <input id="search" placeholder="カード名・カード番号で検索">
     <div id="status">カードデータの接続設定待ち</div>
  <div id="cards"></div>
@@ -307,37 +368,111 @@ const count = deck.filter(
   saveDeck();
   renderDeck();
 }
-function renderDeckStats() {
-  const colors = ["赤", "黄", "緑", "青", "紫", "桃"];
-  const counts = Object.fromEntries(
-    colors.map(color => [color, 0])
-  );
+const lvBladeHeartKeys = [
+  "赤", "黄", "緑", "青", "紫", "桃", "橙", "無",
+  "ALL", "ドロー", "スコア", "全ブレード"
+];
+const lvBladeHeartLabels = {
+  "無": "無色",
+  "ALL": "ALL",
+  "スコア": "加点音符"
+};
 
-  
-for (const card of deck) {
-  const raw = String(card.blade_hearts?.raw ?? "");
+function lvReadBladeHearts(card) {
+  const counts = Object.fromEntries(lvBladeHeartKeys.map(key => [key, 0]));
+  for (const field of [card.blade_hearts?.raw, card.blade_hearts?.extra]) {
+    const value = String(field ?? "").normalize("NFKC");
+    for (const match of value.matchAll(/(\[全ブレード\]|ALL|[赤黄緑青紫桃橙無]|ドロー|スコア)\s*\+?(\d*)/g)) {
+      const key = match[1] === "[全ブレード]" ? "全ブレード" : match[1];
+      counts[key] += match[2] === "" ? 1 : Number(match[2]);
+    }
+  }
+  return counts;
+}
 
-  for (const match of raw.matchAll(/(赤|黄|緑|青|紫|桃)(\d+)/g)) {
-    const color = match[1];
-    const amount = Number(match[2]);
-    counts[color] += amount;
+function lvHasConfirmedBladeHearts(card) {
+  return ["メンバー", "ライブ"].includes(card.card_type) &&
+    card.blade_hearts?.verified === true;
+}
+
+function lvBladeHeartText(card) {
+  if (!lvHasConfirmedBladeHearts(card)) return "未確認";
+  const counts = lvReadBladeHearts(card);
+  const parts = lvBladeHeartKeys
+    .filter(key => counts[key] > 0)
+    .map(key => (lvBladeHeartLabels[key] || key) + " " + counts[key]);
+  return parts.length ? parts.join(" / ") : "なし";
+}
+
+function lvMatchesBladeHeart(card, key, minimum) {
+  if (!key) return true;
+  if (!lvHasConfirmedBladeHearts(card)) return false;
+  const counts = lvReadBladeHearts(card);
+  if (key === "none") return Object.values(counts).every(n => n === 0);
+  return (counts[key] || 0) >= minimum;
+}
+
+function lvRefreshCurrentDeck() {
+  if (!allCards.length || !Array.isArray(deck)) return;
+  const latest = new Map(allCards.map(card => [card.card_number, card]));
+  let changed = false;
+  const refreshed = deck.map(card => {
+    const fresh = latest.get(card.card_number);
+    if (!fresh) return card;
+    const merged = {...card, ...fresh};
+    if (JSON.stringify(merged) === JSON.stringify(card)) return card;
+    changed = true;
+    return merged;
+  });
+  if (changed) {
+    deck = refreshed;
+    saveDeck();
   }
 }
 
+function lvRefreshScoreFilter() {
+  const select = document.getElementById("live-score-filter");
+  const current = select.value;
+  const values = [...new Set(allCards
+    .filter(card => card.card_type === "ライブ" &&
+      card.score !== null && card.score !== undefined && card.score !== "")
+    .map(card => Number(card.score))
+    .filter(n => Number.isFinite(n) && n >= 0))]
+    .sort((a, b) => a - b);
+  select.replaceChildren(new Option("すべてのライブスコア", ""));
+  for (const score of values) select.add(new Option(score + "点", String(score)));
+  if (values.map(String).includes(current)) select.value = current;
+}
 
+function renderDeckStats() {
+  const counts = Object.fromEntries(lvBladeHeartKeys.map(key => [key, 0]));
+  let unknown = 0;
+  for (const card of deck) {
+    if (!["メンバー", "ライブ"].includes(card.card_type)) continue;
+    if (!lvHasConfirmedBladeHearts(card)) {
+      unknown++;
+      continue;
+    }
+    const icons = lvReadBladeHearts(card);
+    for (const key of lvBladeHeartKeys) counts[key] += icons[key];
+  }
   let stats = document.getElementById("deck-stats");
-
   if (!stats) {
     stats = document.createElement("div");
     stats.id = "deck-stats";
     document.getElementById("deck-list").before(stats);
   }
-
-  stats.textContent =
-    "ブレードハート合計：" +
-    colors.map(color => `${color} ${counts[color]}枚`).join(" / ");
+  const colors = lvBladeHeartKeys.slice(0, 8);
+  const special = lvBladeHeartKeys.slice(8);
+  const format = keys => keys
+    .map(key => (lvBladeHeartLabels[key] || key) + " " + counts[key])
+    .join(" / ");
+  stats.textContent = "ブレードハート合計\n" +
+    format(colors) + "\n" + format(special) +
+    (unknown ? "\n未確認カード：" + unknown + "枚" : "");
 }
 function renderDeck() {
+  lvRefreshCurrentDeck();
   const list = document.getElementById("deck-list");
   const title = document.querySelector("#deck-section h2");
 
@@ -620,6 +755,9 @@ const selectedBlade = document.getElementById("blade-filter").value;
 const selectedHeartCount =
   Number(document.getElementById("heart-count-filter").value);
 const selectedSeries = document.getElementById("series-filter").value;
+const selectedScore = document.getElementById("live-score-filter").value;
+const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
+const selectedBladeHeartCount = Number(document.getElementById("blade-heart-count-filter").value);
 const filtered = allCards.filter(card => {
   if (selectedSeries !== "" &&
     !String(card.card_number || "").startsWith(selectedSeries)) {
@@ -679,7 +817,14 @@ const matchesHeart = (() => {
 
   
 
-return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHeart;
+const matchesScore = selectedScore === "" ||
+  (card.card_type === "ライブ" && card.score !== null &&
+   card.score !== undefined && card.score !== "" &&
+   Number(card.score) === Number(selectedScore));
+const matchesBladeHeart = lvMatchesBladeHeart(card, selectedBladeHeart, selectedBladeHeartCount);
+
+return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHeart &&
+  matchesScore && matchesBladeHeart;
 
 });
 
@@ -705,9 +850,15 @@ element.addEventListener("click", () => {
         name.textContent = card.name || "名称不明";
 
         const details = document.createElement("div");
-        details.className = "details";
-        details.textContent =
-          `コスト: ${card.cost ?? "-"} / レアリティ: ${card.rarity || "-"}`;
+        details.className = "details lv-card-icon-details";
+        const statLabel = card.card_type === "ライブ"
+          ? "スコア: " + (card.score ?? "-")
+          : card.card_type === "メンバー"
+          ? "コスト: " + (card.cost ?? "-")
+          : "エネルギー";
+        details.textContent = statLabel + " / " + (card.rarity || "-") +
+          (["メンバー", "ライブ"].includes(card.card_type)
+            ? "\nブレードハート: " + lvBladeHeartText(card) : "");
 
         const image = document.createElement("img");
         image.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (card.image_url || "").trim();
@@ -737,7 +888,7 @@ element.addEventListener("click", () => {
 
         while (true) {
           const response = await fetch(
- `${SUPABASE_URL}/rest/v1/cards?select=card_number,name,card_type,cost,rarity,image_url,blade,hearts,colors,blade_hearts,groups&order=id.asc&limit=${pageSize}&offset=${offset}`,
+ `${SUPABASE_URL}/rest/v1/cards?select=card_number,name,card_type,cost,score,rarity,image_url,blade,hearts,colors,blade_hearts,groups&order=id.asc&limit=${pageSize}&offset=${offset}`,
   {
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -757,11 +908,11 @@ element.addEventListener("click", () => {
           offset += pageSize;
         }
 
+        lvRefreshScoreFilter();
         renderCards();
+        renderDeck();
       } catch (error) {
         document.getElementById("status").textContent =
-        document.getElementById("cost-filter").addEventListener("change", renderCards);
-
           "読み込みエラー: " + error.message;
       }
     }
@@ -925,6 +1076,9 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 document.getElementById("heart-count-filter").addEventListener("change", renderCards);
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
+for (const id of ["live-score-filter", "blade-heart-filter", "blade-heart-count-filter"]) {
+  document.getElementById(id).addEventListener("change", renderCards);
+}
 function showCardDetail(card) {
   const modal = document.createElement("div");
 
@@ -948,7 +1102,16 @@ function showCardDetail(card) {
   info.textContent =
     "カード番号：" + card.card_number +
     "\n種類：" + card.card_type +
-    "\nコスト：" + (card.cost ?? "-") +
+    (card.card_type === "ライブ"
+      ? "\nスコア：" + (card.score ?? "-") +
+        "\n必要ハート：" + (card.hearts?.raw ?? "-") +
+        "\nブレードハート：" + lvBladeHeartText(card)
+      : card.card_type === "メンバー"
+      ? "\nコスト：" + (card.cost ?? "-") +
+        "\nブレード：" + (card.blade ?? "-") +
+        "\nハート：" + (card.hearts?.raw ?? "-") +
+        "\nブレードハート：" + lvBladeHeartText(card)
+      : "") +
     "\nレアリティ：" + (card.rarity ?? "-");
 
   const quantity = document.createElement("div");
