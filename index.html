@@ -4634,18 +4634,43 @@ updateFloatingNav();
     container.append(input,row,status,el("p","URLを知っている人はログイン不要で閲覧できます。デッキ名・カード番号・枚数のみをURLに含み、以後の編集内容は反映されません。発行したURLを無効化することはできません。","lv-recipe-note"));
   }
 
-  function loadArt(card) {
-    return new Promise((resolve,reject)=>{
-      const src=imageUrl(card);
-      if(!src){reject(new Error("画像URLがありません"));return;}
-      const img=new Image();let timer;
-      const finish=(err)=>{clearTimeout(timer);img.onload=null;img.onerror=null;err?reject(err):resolve(img);};
-      timer=setTimeout(()=>finish(new Error("画像の読み込みがタイムアウトしました")),12000);
-      img.crossOrigin="anonymous";
-      img.onload=()=>finish(img.naturalWidth&&img.naturalHeight?null:new Error("画像が空です"));
-      img.onerror=()=>finish(new Error("画像を読み込めません"));
-      img.src=src;
-    });
+  async function loadArt(card) {
+    const src=imageUrl(card);
+    if(!src)throw new Error("画像URLがありません");
+    const path=card.image_url.trim();
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),18000);
+    let objectUrl=null;
+    try {
+      const response=await fetch("/api/card-image?path="+encodeURIComponent(path),{
+        method:"GET",mode:"same-origin",credentials:"omit",redirect:"error",
+        signal:controller.signal
+      });
+      const mime=(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+      if(!response.ok){
+        throw new Error("画像取得 HTTP "+response.status);
+      }
+      if(!["image/png","image/jpeg","image/webp","image/gif"].includes(mime)){
+        throw new Error("画像保存APIが未反映、または画像形式が不正です");
+      }
+      const blob=await response.blob();
+      if(!blob.size||blob.size>5*1024*1024)throw new Error("画像サイズが不正です");
+      objectUrl=URL.createObjectURL(blob);
+      const art=await new Promise((resolve,reject)=>{
+        const img=new Image();let timeout;
+        const finish=(err)=>{clearTimeout(timeout);img.onload=null;img.onerror=null;err?reject(err):resolve(img);};
+        timeout=setTimeout(()=>finish(new Error("画像の読み込みがタイムアウトしました")),5000);
+        img.onload=()=>finish(img.naturalWidth&&img.naturalHeight?null:new Error("画像が空です"));
+        img.onerror=()=>finish(new Error("画像を読み込めません"));
+        img.src=objectUrl;
+      });
+      art.lvImageObjectUrl=objectUrl;
+      objectUrl=null;
+      return art;
+    } finally {
+      clearTimeout(timer);
+      if(objectUrl)URL.revokeObjectURL(objectUrl);
+    }
   }
   function clipText(ctx,str,maxWidth) {
     if(ctx.measureText(str).width<=maxWidth)return str;
@@ -4658,54 +4683,62 @@ updateFloatingNav();
     if(sections.reduce((n,s)=>n+s.rows.reduce((a,r)=>a+r.count,0),0)!==cards.length)
       throw new Error("種類が不明なカードが含まれています。");
     const rows=sections.flatMap(s=>s.rows);let next=0,done=0;const bad=[];
-    await Promise.all(Array.from({length:Math.min(6,rows.length)},async()=>{
-      while(next<rows.length&&!view.closed){
-        const row=rows[next++];
-        try{row.img=await loadArt(row.card);}catch{bad.push(row.card.card_number);}
-        done++;if(!view.closed)status.textContent="画像を準備中… "+done+"/"+rows.length+"種類";
+    let canvas=null;
+    try {
+      await Promise.all(Array.from({length:Math.min(6,rows.length)},async()=>{
+        while(next<rows.length&&!view.closed){
+          const row=rows[next++];
+          try{row.img=await loadArt(row.card);}catch(e){bad.push({number:row.card.card_number,reason:e.message||"画像の取得に失敗"});}
+          done++;if(!view.closed)status.textContent="画像を準備中… "+done+"/"+rows.length+"種類";
+        }
+      }));
+      if(view.closed)return null;
+      if(bad.length){
+        const details=[...new Set(bad.map(x=>x.reason))].slice(0,3).join(" / ");
+        throw new Error(bad.length+"種類の画像を取得できませんでした（"+details+"）。カード画像が欠けたPNGの生成は行いません。最初の未取得カード："+bad[0].number+"。");
       }
-    }));
-    if(view.closed)return null;
-    if(bad.length)throw new Error(bad.length+"種類の画像を取得できませんでした（通信または画像配信元の制限）。カード画像が欠けたPNGの生成は行いません。");
-    const W=1200,M=24,G=9,headerH=125,headingH=48,sectionGap=18;
-    let y=headerH;
-    for(const s of sections){
-      s.y=y;y+=headingH;
-      s.w=(W-2*M-(s.columns-1)*G)/s.columns;s.layout=[];
-      for(let i=0;i<s.rows.length;i+=s.columns){
-        const slice=s.rows.slice(i,i+s.columns);
-        const h=Math.max(...slice.map(r=>s.w*r.img.naturalHeight/r.img.naturalWidth));
-        s.layout.push({y,h,rows:slice});y+=h+G;
+      const W=1200,M=24,G=9,headerH=125,headingH=48,sectionGap=18;
+      let y=headerH;
+      for(const s of sections){
+        s.y=y;y+=headingH;
+        s.w=(W-2*M-(s.columns-1)*G)/s.columns;s.layout=[];
+        for(let i=0;i<s.rows.length;i+=s.columns){
+          const slice=s.rows.slice(i,i+s.columns);
+          const h=Math.max(...slice.map(r=>s.w*r.img.naturalHeight/r.img.naturalWidth));
+          s.layout.push({y,h,rows:slice});y+=h+G;
+        }
+        y+=sectionGap;
       }
-      y+=sectionGap;
+      const H=Math.ceil(y+M);
+      if(H>16000||W*H>15000000)throw new Error("画像が長すぎます。カード種類を減らしてから出力してください。");
+      canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+      const ctx=canvas.getContext("2d");if(!ctx)throw new Error("この端末では画像を生成できません。");
+      ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
+      ctx.fillStyle="#d74392";ctx.fillRect(0,0,W,8);
+      ctx.fillStyle="#222";ctx.font="bold 38px sans-serif";ctx.textBaseline="top";
+      ctx.fillText(clipText(ctx,name,W-2*M),M,26);
+      ctx.font="25px sans-serif";ctx.fillStyle="#555";ctx.fillText(clipText(ctx,countLine(cards),W-2*M),M,80);
+      for(const s of sections){
+        ctx.fillStyle="#9e275f";ctx.font="bold 27px sans-serif";
+        ctx.fillText(s.type+"（"+s.rows.reduce((n,r)=>n+r.count,0)+"枚）",M,s.y+4);
+        ctx.fillStyle="#edd4e1";ctx.fillRect(M,s.y+37,W-2*M,2);
+        for(const line of s.layout){
+          line.rows.forEach((r,i)=>{
+            const x=M+i*(s.w+G),h=s.w*r.img.naturalHeight/r.img.naturalWidth;
+            ctx.drawImage(r.img,x,line.y,s.w,h);
+            ctx.font="bold 29px sans-serif";const qty="×"+r.count;
+            const bw=Math.ceil(ctx.measureText(qty).width+18);
+            ctx.fillStyle="rgba(0,0,0,.87)";ctx.fillRect(x+s.w-bw,line.y+h-39,bw,39);
+            ctx.fillStyle="#fff";ctx.fillText(qty,x+s.w-bw+9,line.y+h-35);
+          });
+        }
+      }
+      const blob=await new Promise((resolve,reject)=>{try{canvas.toBlob(b=>b?resolve(b):reject(new Error("PNGの生成に失敗しました。")),"image/png");}catch(e){reject(e);}});
+      return blob;
+    } finally {
+      if(canvas){canvas.width=0;canvas.height=0;}
+      for(const row of rows)if(row.img?.lvImageObjectUrl)URL.revokeObjectURL(row.img.lvImageObjectUrl);
     }
-    const H=Math.ceil(y+M);
-    if(H>16000||W*H>15000000)throw new Error("画像が長すぎます。カード種類を減らしてから出力してください。");
-    const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
-    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("この端末では画像を生成できません。");
-    ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
-    ctx.fillStyle="#d74392";ctx.fillRect(0,0,W,8);
-    ctx.fillStyle="#222";ctx.font="bold 38px sans-serif";ctx.textBaseline="top";
-    ctx.fillText(clipText(ctx,name,W-2*M),M,26);
-    ctx.font="25px sans-serif";ctx.fillStyle="#555";ctx.fillText(clipText(ctx,countLine(cards),W-2*M),M,80);
-    for(const s of sections){
-      ctx.fillStyle="#9e275f";ctx.font="bold 27px sans-serif";
-      ctx.fillText(s.type+"（"+s.rows.reduce((n,r)=>n+r.count,0)+"枚）",M,s.y+4);
-      ctx.fillStyle="#edd4e1";ctx.fillRect(M,s.y+37,W-2*M,2);
-      for(const line of s.layout){
-        line.rows.forEach((r,i)=>{
-          const x=M+i*(s.w+G),h=s.w*r.img.naturalHeight/r.img.naturalWidth;
-          ctx.drawImage(r.img,x,line.y,s.w,h);
-          ctx.font="bold 29px sans-serif";const qty="×"+r.count;
-          const bw=Math.ceil(ctx.measureText(qty).width+18);
-          ctx.fillStyle="rgba(0,0,0,.87)";ctx.fillRect(x+s.w-bw,line.y+h-39,bw,39);
-          ctx.fillStyle="#fff";ctx.fillText(qty,x+s.w-bw+9,line.y+h-35);
-        });
-      }
-    }
-    const blob=await new Promise((resolve,reject)=>{try{canvas.toBlob(b=>b?resolve(b):reject(new Error("PNGの生成に失敗しました。")),"image/png");}catch(e){reject(e);}});
-    canvas.width=0;canvas.height=0;
-    return blob;
   }
   function imageTools(cards,name,view,container) {
     const tools=el("div",undefined,"lv-recipe-card");
