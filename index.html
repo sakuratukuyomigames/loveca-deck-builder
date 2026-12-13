@@ -883,6 +883,175 @@ function renderDeckStats() {
     if (a.scoreUnknown) warn("スコア未取得：" + a.scoreUnknown + "枚");
   }
 }
+// 比較用に最新カード情報を重ねる。編集中・保存済みデッキは変更しない。
+function lvComparisonSnapshot(cards, catalog) {
+  if (!Array.isArray(cards) || !cards.every(c => c && typeof c.card_number === "string" && c.card_number.trim())) return null;
+  const latest = new Map(catalog.map(card => [card.card_number, card]));
+  return cards.map(card => ({...card, ...(latest.get(card.card_number) || {})}));
+}
+
+function lvBuildComparison(before, after, catalog) {
+  const a = lvComparisonSnapshot(before, catalog);
+  const b = lvComparisonSnapshot(after, catalog);
+  if (!a || !b) return null;
+  const map = new Map();
+  for (const [key, cards] of [["before", a], ["after", b]]) {
+    for (const card of cards) {
+      const number = card.card_number;
+      const row = map.get(number) || {card, before: 0, after: 0};
+      if (key === "after") row.card = card;
+      row[key]++;
+      map.set(number, row);
+    }
+  }
+  const order = {"メンバー": 0, "ライブ": 1, "エネルギー": 2};
+  const changes = [...map.values()].filter(row => row.after !== row.before)
+    .map(row => ({...row, delta: row.after - row.before}))
+    .sort((x,y) =>
+      (order[x.card.card_type] ?? 9) - (order[y.card.card_type] ?? 9) ||
+      (lvAnalysisNumber(x.card.cost) ?? 99) - (lvAnalysisNumber(y.card.cost) ?? 99) ||
+      x.card.card_number.localeCompare(y.card.card_number, "ja"));
+  const statA = lvAnalyzeDeck(a), statB = lvAnalyzeDeck(b);
+  const energyA = a.filter(c => c.card_type === "エネルギー").length;
+  const energyB = b.filter(c => c.card_type === "エネルギー").length;
+  return {
+    changes, a: statA, b: statB, energyA, energyB,
+    added: changes.reduce((sum,r) => sum + Math.max(0,r.delta), 0),
+    removed: changes.reduce((sum,r) => sum + Math.max(0,-r.delta), 0),
+    typeUnknownA: a.length - statA.main - energyA,
+    typeUnknownB: b.length - statB.main - energyB
+  };
+}
+
+function lvCompareDelta(n, decimals = 0) {
+  const rounded = Number(n.toFixed(decimals));
+  return (rounded > 0 ? "+" : "") + rounded.toFixed(decimals);
+}
+
+function lvCompareChangeRows(result) {
+  const block = lvAnalysisElement("div", "lv-compare-changes");
+  block.append(lvAnalysisElement("div", "lv-compare-summary",
+    "増加：" + result.added + "枚 ／ 減少：" + result.removed + "枚"));
+  block.append(lvAnalysisElement("p", "lv-analysis-caption", "カード番号単位で比較（絵違い・レアリティ違いも区別）"));
+  if (!result.changes.length) {
+    block.append(lvAnalysisElement("p", "lv-analysis-caption", "採用カード・枚数に差はありません。"));
+    return block;
+  }
+  let prev = null;
+  for (const row of result.changes) {
+    const card = row.card;
+    const type = card.card_type || "種類不明";
+    if (type !== prev) {
+      block.append(lvAnalysisElement("h3", "lv-compare-subtitle", type));
+      prev = type;
+    }
+    const item = lvAnalysisElement("div", "lv-compare-card");
+    const imageBox = lvAnalysisElement("div", "lv-compare-thumb");
+    if (typeof card.image_url === "string" && card.image_url.trim()) {
+      const img = document.createElement("img");
+      img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + card.image_url.trim();
+      img.alt = card.name || card.card_number;
+      img.loading = "lazy";
+      img.onerror = () => img.remove();
+      imageBox.append(img);
+    }
+    const label = lvAnalysisElement("div", "lv-compare-card-name");
+    label.append(lvAnalysisElement("strong", "", card.name || card.card_number),
+      lvAnalysisElement("small", "", card.card_number));
+    const quantity = lvAnalysisElement("div", "lv-compare-quantity");
+    quantity.append(lvAnalysisElement("span", "", row.before + " → " + row.after),
+      lvAnalysisElement("strong", row.delta > 0 ? "lv-compare-plus" : "lv-compare-minus",
+        lvCompareDelta(row.delta) + "枚"));
+    item.append(imageBox,label,quantity);
+    block.append(item);
+  }
+  return block;
+}
+
+// rows: [label, A, B, 小数桁, 単位]。nullは未取得であり、0とは扱わない。
+function lvCompareTable(title, rows) {
+  const block = lvAnalysisElement("section", "lv-compare-table-section");
+  block.append(lvAnalysisElement("h3", "lv-compare-subtitle", title));
+  const table = lvAnalysisElement("table", "lv-compare-table");
+  const head = document.createElement("thead");
+  const header = document.createElement("tr");
+  for (const name of ["項目","A","B","差"]) {
+    const th = lvAnalysisElement("th", "", name);
+    th.scope = "col";
+    header.append(th);
+  }
+  head.append(header);
+  const body = document.createElement("tbody");
+  for (const [label, av, bv, digits = 0, unit = ""] of rows) {
+    const tr = document.createElement("tr");
+    const th = lvAnalysisElement("th", "", label);
+    th.scope = "row";
+    const aText = av === null ? "—" : av.toFixed(digits) + unit;
+    const bText = bv === null ? "—" : bv.toFixed(digits) + unit;
+    const delta = av === null || bv === null ? null : bv - av;
+    const rounded = delta === null ? null : Number(delta.toFixed(digits));
+    const diff = lvAnalysisElement("td", rounded > 0 ? "lv-compare-plus" :
+      rounded < 0 ? "lv-compare-minus" : "",
+      delta === null ? "—" : lvCompareDelta(delta,digits) + (unit === "%" ? "pt" : unit));
+    tr.append(th,lvAnalysisElement("td","",aText),lvAnalysisElement("td","",bText),diff);
+    body.append(tr);
+  }
+  table.append(head,body);
+  block.append(table);
+  return block;
+}
+
+function lvCompareBladeStats(result) {
+  const block = lvAnalysisElement("div", "lv-compare-analysis");
+  const {a,b} = result;
+  const iconRows = lvBladeHeartKeys.map(key => [lvBladeHeartLabels[key] || key, a.bladeHearts[key],b.bladeHearts[key]]);
+  block.append(lvCompareTable("ブレードハート個数",iconRows));
+  const share = (n,total) => total ? 100*n/total : null;
+  const shareRows = lvBladeHeartKeys.map(key => [
+    lvBladeHeartLabels[key] || key,share(a.bladeCardCounts[key],a.main),share(b.bladeCardCounts[key],b.main),1,"%"
+  ]);
+  shareRows.push(["ブレハなし",share(a.iconNone,a.main),share(b.iconNone,b.main),1,"%"]);
+  block.append(lvCompareTable("採用カード率（メインデッキ比）",shareRows));
+  block.append(lvCompareTable("ブレハなし・内訳（枚数）",[
+    ["ブレハなし", a.iconNone,b.iconNone],
+    ["うち加点音符", a.iconNoneScore,b.iconNoneScore],
+    ["未確認",a.iconUnknown,b.iconUnknown]
+  ]));
+  block.append(lvAnalysisElement("p","lv-analysis-caption","加点音符だけのカードはブレハなしに含めます。未確認カードは割合の分母に含みますが、各項目の集計対象外です。"));
+  return block;
+}
+
+function lvCompareComposition(result) {
+  const block = lvAnalysisElement("div","lv-compare-analysis");
+  const {a,b} = result;
+  const avg = (total,n) => n ? total/n : null;
+  block.append(lvCompareTable("デッキ構成・平均",[
+    ["メンバー",a.members,b.members],
+    ["ライブ",a.lives,b.lives],
+    ["エネルギー",result.energyA,result.energyB],
+    ["平均ブレード",avg(a.bladeSum,a.bladeKnown),avg(b.bladeSum,b.bladeKnown),1],
+    ["平均スコア",avg(a.scoreSum,a.scoreKnown),avg(b.scoreSum,b.scoreKnown),1]
+  ]));
+  const union = (x,y) => [...new Set([...x.keys(), ...y.keys()])].sort((x,y)=>x-y);
+  const costRows = union(a.costs,b.costs).map(n=>[n+"コスト",a.costs.get(n)?.count || 0,b.costs.get(n)?.count || 0]);
+  if (a.costUnknown || b.costUnknown) costRows.push(["未取得",a.costUnknown,b.costUnknown]);
+  block.append(lvCompareTable("コスト別採用枚数",costRows.length ? costRows : [["カードなし",0,0]]));
+  block.append(lvCompareTable("メンバーの所持ハート合計",
+    lvHeartKeys.map(key=>[lvBladeHeartLabels[key] || key,a.hearts[key],b.hearts[key]])));
+  const scoreRows = union(a.scores,b.scores).map(n=>[n+"点",a.scores.get(n)||0,b.scores.get(n)||0]);
+  if (a.scoreUnknown || b.scoreUnknown) scoreRows.push(["未取得",a.scoreUnknown,b.scoreUnknown]);
+  block.append(lvCompareTable("基本ライブスコア別採用枚数",scoreRows.length ? scoreRows : [["カードなし",0,0]]));
+  if (a.bladeUnknown || b.bladeUnknown || a.heartUnknown || b.heartUnknown || result.typeUnknownA || result.typeUnknownB) {
+    block.append(lvCompareTable("未取得・不明カード枚数",[
+      ["ブレード",a.bladeUnknown,b.bladeUnknown],
+      ["所持ハート",a.heartUnknown,b.heartUnknown],
+      ["種類",result.typeUnknownA,result.typeUnknownB]
+    ]));
+  }
+  block.append(lvAnalysisElement("p","lv-analysis-caption","確認できたデータのみ集計。基本スコアに効果による変動は含みません。"));
+  return block;
+}
+
 function renderDeck() {
   lvRefreshCurrentDeck();
   const list = document.getElementById("deck-list");
@@ -3009,9 +3178,10 @@ const entries = Object.entries(saved).map(([name, cards]) => {
       <span id="lv-list-mode"></span>
     </div>
     <div id="lv-list-count"></div>
-    <button id="lv-list-refresh" type="button">
-      一覧更新
-    </button>
+    <div class="lv-list-toolbar">
+      <button id="lv-list-refresh" type="button">一覧更新</button>
+      <button id="lv-list-compare" type="button">デッキ比較</button>
+    </div>
     <div id="lv-saved-grid"></div>
   `;
 
@@ -3050,12 +3220,103 @@ const entries = Object.entries(saved).map(([name, cards]) => {
       font-size:14px;
     }
 
-    #lv-list-refresh {
-      width:100%;
-      min-height:44px;
+    .lv-list-toolbar {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:8px;
       margin-bottom:12px;
+    }
+    .lv-list-toolbar button {
+      min-height:44px;
+      border:1px solid #d6d9e0;
+      border-radius:10px;
+      background:white;
+      font-size:14px;
+      color:#333;
+    }
+    #lv-list-compare {
+      background:#ec4899;
+      color:white;
+      border-color:#ec4899;
+      font-weight:bold;
+    }
+    .lv-compare-overlay {
+      position:fixed;
+      inset:0;
+      z-index:100000;
+      overflow:auto;
+      overscroll-behavior:contain;
+      background:#f5f6fa;
+      padding:env(safe-area-inset-top) 12px calc(20px + env(safe-area-inset-bottom));
+      box-sizing:border-box;
+    }
+    .lv-compare-content {
+      max-width:700px;
+      margin:0 auto;
+      padding:4px 0 12px;
+    }
+    .lv-compare-head {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      position:sticky;
+      top:0;
+      z-index:1;
+      padding:10px 0;
+      background:#f5f6fa;
+    }
+    .lv-compare-head h2 { margin:0;font-size:20px; }
+    .lv-compare-head button,.lv-compare-swap,.lv-compare-tabs button {
+      min-height:40px;
+      padding:6px 10px;
+      background:white;
+      border:1px solid #d6d9e0;
+      border-radius:8px;
+      color:#333;
+      font-size:13px;
+    }
+    .lv-compare-choices {
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:8px;
+      background:white;
+      padding:12px;
       border-radius:10px;
     }
+    .lv-compare-choice { min-width:0; }
+    .lv-compare-choice label { display:block;font-size:12px;font-weight:bold;margin-bottom:6px; }
+    .lv-compare-choice select {
+      width:100%;min-width:0;height:42px;
+      font-size:16px;color:#222;border:1px solid #ddd;border-radius:8px;background:#fafafa;
+    }
+    .lv-compare-swap { display:block;margin:8px 0 10px auto; }
+    .lv-compare-tabs { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 10px; }
+    .lv-compare-tabs button { font-weight:bold;padding:3px; }
+    .lv-compare-tabs button[aria-pressed="true"] { background:#fce7f3;color:#a82064;border-color:#ec4899; }
+    .lv-compare-result { background:white;border-radius:10px;padding:12px;overflow-wrap:anywhere; }
+    .lv-compare-summary { background:#f5f6fa;padding:10px;border-radius:8px;font-size:14px;font-weight:bold; }
+    .lv-compare-subtitle { font-size:15px;margin:14px 0 6px; }
+    .lv-compare-card {
+      display:grid;
+      grid-template-columns:48px minmax(0,1fr) 68px;
+      align-items:center;
+      gap:8px;
+      padding:6px 0;
+      border-bottom:1px solid #eee;
+    }
+    .lv-compare-thumb img { display:block;width:100%;border-radius:3px; }
+    .lv-compare-card-name strong { display:block;font-size:13px; }
+    .lv-compare-card-name small { color:#777;font-size:10px; }
+    .lv-compare-quantity { display:flex;flex-direction:column;align-items:flex-end;font-size:13px;line-height:1.5; }
+    .lv-compare-plus { color:#16803c;font-weight:bold; }
+    .lv-compare-minus { color:#c62828;font-weight:bold; }
+    .lv-compare-table { width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed; }
+    .lv-compare-table th,.lv-compare-table td { text-align:right;padding:7px 4px;border-bottom:1px solid #eee; }
+    .lv-compare-table th:first-child { text-align:left;width:37%;font-weight:normal; }
+    .lv-compare-table thead th { background:#f5f6fa;font-weight:bold; }
+    .lv-compare-table td { font-variant-numeric:tabular-nums; }
+    .lv-compare-table-section { margin:0 0 16px; }
+    .lv-compare-table-section:first-child .lv-compare-subtitle { margin-top:0; }
 
     #lv-saved-grid {
       display:grid;
@@ -3556,7 +3817,137 @@ item.append(title, updated, preview, actions);
     }
   }
 
+  let compareView = null;
+  const savedPrefix = "saved:";
+  function compareOptions() {
+    const select = isCloud() ? cloudSelect : localSelect;
+    return [
+      {value:"current",name:"編集中：" + (byId("deck-name")?.value.trim() || "名称未設定")},
+      ...[...(select?.options || [])].filter(o => o.value !== "").map(o => ({
+        value:savedPrefix + o.textContent, name:o.textContent
+      }))
+    ];
+  }
+  function compareCards(value) {
+    if (value === "current") return deck;
+    if (!value.startsWith(savedPrefix)) return null;
+    const name = value.slice(savedPrefix.length);
+    if (isCloud()) {
+      const option = [...(cloudSelect?.options || [])].find(o => o.value !== "" && o.textContent === name);
+      return option ? window.lovecaGetCloudDeckCards?.(option.value) : null;
+    }
+    const saved = getNamedDecks();
+    return saved && Object.prototype.hasOwnProperty.call(saved, name) ? saved[name] : null;
+  }
+  function closeComparison() {
+    if (!compareView) return;
+    compareView.overlay.remove();
+    compareView = null;
+    byId("lv-list-compare")?.focus();
+  }
+  function openComparison() {
+    if (compareView) return;
+    const overlay = lvAnalysisElement("div","lv-compare-overlay");
+    overlay.setAttribute("role","dialog");
+    overlay.setAttribute("aria-modal","true");
+    overlay.setAttribute("aria-label","デッキ比較");
+    const content = lvAnalysisElement("div","lv-compare-content");
+    const head = lvAnalysisElement("div","lv-compare-head");
+    const title = lvAnalysisElement("h2","","デッキ比較");
+    const close = lvAnalysisElement("button","","閉じる");
+    close.type="button";
+    close.addEventListener("click",closeComparison);
+    head.append(title,close);
+
+    const choices = lvAnalysisElement("div","lv-compare-choices");
+    const a = document.createElement("select");
+    const b = document.createElement("select");
+    a.id = "lv-compare-a";
+    b.id = "lv-compare-b";
+    for (const [select,label] of [[a,"A：変更前"],[b,"B：変更後"]]) {
+      const wrap = lvAnalysisElement("div","lv-compare-choice");
+      const tag = lvAnalysisElement("label","",label);
+      tag.htmlFor = select.id;
+      wrap.append(tag,select);
+      choices.append(wrap);
+    }
+    const swap = lvAnalysisElement("button","lv-compare-swap","AとBを入れ替え");
+    swap.type="button";
+    swap.addEventListener("click",() => {
+      const old = a.value;
+      a.value = b.value;
+      b.value = old;
+      renderComparison();
+    });
+
+    const tabs = lvAnalysisElement("div","lv-compare-tabs");
+    const result = lvAnalysisElement("div","lv-compare-result");
+    let selectedTab = "cards";
+    for (const [id,label] of [["cards","カード差分"],["blade","ブレハ"],["rest","構成比較"]]) {
+      const btn = lvAnalysisElement("button","",label);
+      btn.type="button";
+      btn.dataset.tab=id;
+      btn.setAttribute("aria-pressed",String(id === selectedTab));
+      btn.addEventListener("click",() => {
+        selectedTab=id;
+        renderComparison();
+      });
+      tabs.append(btn);
+    }
+
+    function renderComparison() {
+      result.replaceChildren();
+      for (const btn of tabs.children) btn.setAttribute("aria-pressed",String(btn.dataset.tab === selectedTab));
+      if (!a.value || !b.value) {
+        result.append(lvAnalysisElement("p","lv-analysis-caption","比較するデッキを2つ選択してください。"));
+        return;
+      }
+      const comparison = lvBuildComparison(compareCards(a.value),compareCards(b.value),allCards);
+      if (!comparison) {
+        result.append(lvAnalysisElement("p","lv-stat-unknown","デッキを取得できません。一覧を更新して再選択してください。"));
+        return;
+      }
+      if (comparison.typeUnknownA || comparison.typeUnknownB) {
+        result.append(lvAnalysisElement("p","lv-stat-unknown","種類不明のカードがあります。分析では確認できた分のみを集計します。"));
+      }
+      if (selectedTab === "cards") result.append(lvCompareChangeRows(comparison));
+      else if (selectedTab === "blade") result.append(lvCompareBladeStats(comparison));
+      else result.append(lvCompareComposition(comparison));
+    }
+    function refreshChoices(first=false) {
+      const options = compareOptions();
+      const previousA = a.value, previousB = b.value;
+      for (const select of [a,b]) {
+        select.replaceChildren(new Option("デッキを選択",""));
+        for (const opt of options) select.add(new Option(opt.name,opt.value));
+      }
+      const values = options.map(opt=>opt.value);
+      if (first) {
+        a.value = values[1] || "current";
+        b.value = deck.length ? "current" : (values[2] || "");
+        if (a.value === b.value) b.value = "";
+      } else {
+        a.value = values.includes(previousA) ? previousA : "";
+        b.value = values.includes(previousB) ? previousB : "";
+      }
+      renderComparison();
+    }
+    a.addEventListener("change",renderComparison);
+    b.addEventListener("change",renderComparison);
+    overlay.addEventListener("keydown",e => {if (e.key === "Escape") closeComparison();});
+    content.append(head,choices,swap,tabs,result);
+    overlay.append(content);
+    document.body.append(overlay);
+    compareView={overlay, refresh:refreshChoices};
+    refreshChoices(true);
+    close.focus();
+  }
+
+  byId("lv-list-compare").addEventListener("click",openComparison);
+
+
   function closeList() {
+    closeComparison();
     page.hidden = true;
     tab.classList.remove("lv-active");
   }
@@ -3651,8 +4042,11 @@ updateFloatingNav();
     renderList();
   };
 
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver(records => {
     if (!page.hidden) renderList();
+    // 認証状態変更時は比較画面を閉じ、古いアカウントの表示を残さない。
+    if (compareView && records.some(record => record.target === cloudPanel)) closeComparison();
+    else if (compareView) compareView.refresh();
   });
 
   observer.observe(localSelect, {
