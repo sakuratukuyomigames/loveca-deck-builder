@@ -4473,6 +4473,22 @@ updateFloatingNav();
 .lv-recipe-tile span{position:absolute;bottom:0;right:0;background:#000d;color:#fff;border-radius:4px 0 0 0;padding:2px 5px;font-weight:bold;font-size:13px}
 .lv-recipe-section{font-size:14px;font-weight:bold;margin:12px 0 5px}
 .lv-recipe-png{display:block;width:100%;height:auto;border:1px solid #eee;box-sizing:border-box;border-radius:6px;-webkit-touch-callout:default;user-select:auto}
+
+.lv-recipe-modal.lv-capture-mode{height:100dvh;bottom:auto;background:#fff;padding:6px 6px calc(6px + env(safe-area-inset-bottom));overflow:hidden}
+.lv-capture-panel{width:100%;height:100%;max-width:1000px;margin:auto;display:flex;flex-direction:column;gap:4px;min-height:0}
+.lv-capture-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#555;font-size:11px;flex:none}
+.lv-capture-toolbar button{min-height:32px;padding:4px 9px;font-size:12px}
+.lv-capture-sheet{flex:1;min-height:0;display:flex;flex-direction:column;border-top:4px solid #d74392;padding:5px 3px;background:#fff;box-sizing:border-box;overflow:hidden}
+.lv-capture-sheet h3{font-size:clamp(14px,4vw,22px);line-height:1.15;margin:0 0 3px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex:none}
+.lv-capture-counts{font-size:clamp(10px,2.8vw,14px);line-height:1.3;color:#333;font-weight:bold;flex:none;margin-bottom:4px}
+.lv-capture-body{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:5px;align-items:stretch}
+.lv-capture-group{flex:none;min-width:0}
+.lv-capture-heading{font-size:12px;font-weight:bold;line-height:17px;color:#9e275f;margin:0 0 2px}
+.lv-capture-grid{display:grid;gap:2px;justify-content:start;align-items:start}
+.lv-capture-tile{position:relative;overflow:hidden;background:#f3f4f6;min-width:0;border-radius:2px}
+.lv-capture-tile img{display:block;width:100%;height:100%;object-fit:contain;color:#444;font-size:8px}
+.lv-capture-tile span{position:absolute;right:0;bottom:0;background:#000e;color:#fff;font-size:var(--lv-qty-size,11px);font-weight:bold;line-height:1.05;padding:1px 2px;border-radius:2px 0 0 0}
+.lv-capture-status{font-size:11px;line-height:1.2;margin:0;color:#a3265f;flex:none}
 </style>
 <script>
 (() => {
@@ -4616,6 +4632,93 @@ updateFloatingNav();
     }
     return block;
   }
+
+  // Fit all distinct cards into the available capture area without changing deck data.
+  // All rows use an equal card width; landscape live cards keep their aspect ratio.
+  function captureLayout(sections,width,height) {
+    const gap=2, groupGap=5, heading=19;
+    const groups=sections.filter(s=>s.rows.length);
+    const calculate=(tile)=>{
+      const columns=Math.max(1,Math.floor((width+gap)/(tile+gap)));
+      const result=groups.map(s=>{
+        const cols=Math.min(columns,s.rows.length);
+        const rowCount=Math.ceil(s.rows.length/cols);
+        const ratio=s.type==="ライブ"?5/7:7/5;
+        const tileHeight=Math.ceil(tile*ratio);
+        return {type:s.type,columns:cols,tileHeight,height:heading+rowCount*tileHeight+(rowCount-1)*gap};
+      });
+      return {tile,groups:result,height:result.reduce((n,g)=>n+g.height,0)+Math.max(0,result.length-1)*groupGap};
+    };
+    let lo=1,hi=Math.max(1,Math.floor(width)),best=calculate(1);
+    while(lo<=hi){
+      const mid=Math.floor((lo+hi)/2),layout=calculate(mid);
+      if(layout.height<=height){best=layout;lo=mid+1;}else hi=mid-1;
+    }
+    // Huge or unusually short viewports get scrollable content rather than illegible thumbnails.
+    return {...(best.tile>=24?best:calculate(Math.min(Math.max(1,Math.floor(width)),24))),fits:best.tile>=24};
+  }
+  function openCapture(cards,name,view,returnFocus) {
+    const root=view.root,shell=root.firstElementChild;
+    const panel=el("div",undefined,"lv-capture-panel");
+    const toolbar=el("div",undefined,"lv-capture-toolbar");
+    const hint=el("span","サイドボタン＋音量↑で撮影");
+    const sheet=el("div",undefined,"lv-capture-sheet");
+    const status=el("p","","lv-capture-status");status.setAttribute("role","status");status.hidden=true;
+    const body=el("div",undefined,"lv-capture-body");
+    const groups=grouped(cards).filter(s=>s.rows.length);
+    const grids=new Map(),art=[];
+    let gone=false,frame=0;
+    const back=button("戻る",()=>{
+      dispose();panel.remove();root.classList.remove("lv-capture-mode");shell.hidden=false;
+      returnFocus?.focus?.({preventScroll:true});
+    });
+    toolbar.append(hint,back);
+    const countText=counts(cards).map(([t,n,max])=>t+" "+n+"/"+max).join(" / ");
+    sheet.append(el("h3",name),el("div",countText,"lv-capture-counts"),status,body);
+    for(const section of groups){
+      const group=el("section",undefined,"lv-capture-group");
+      group.append(el("div",section.type+"（"+section.rows.reduce((n,r)=>n+r.count,0)+"枚）","lv-capture-heading"));
+      const grid=el("div",undefined,"lv-capture-grid");
+      grids.set(section.type,grid);
+      for(const {card,count} of section.rows){
+        const tile=el("div",undefined,"lv-capture-tile"),img=el("img");
+        img.alt=card.name||card.card_number;
+        img.addEventListener("load",schedule);img.addEventListener("error",schedule);
+        const src=imageUrl(card);if(src)img.src=src;
+        art.push({img,src});tile.append(img,el("span","×"+count));grid.append(tile);
+      }
+      group.append(grid);body.append(group);
+    }
+    panel.append(toolbar,sheet);shell.hidden=true;root.classList.add("lv-capture-mode");root.append(panel);root.scrollTop=0;
+    function update(){
+      if(gone||view.closed)return;
+      const missing=art.filter(({img,src})=>!src||(img.complete&&!img.naturalWidth)).length;
+      const waiting=art.filter(({img,src})=>src&&!img.complete).length;
+      const warning=missing?missing+"種類の画像が未表示です。":waiting?"画像を読み込み中… "+(art.length-waiting)+"/"+art.length:"";
+      status.textContent=warning;status.hidden=!warning;
+      let layout=captureLayout(groups,body.clientWidth,body.clientHeight);
+      if(!layout.fits){
+        status.textContent=[warning,"全カードを収めるには画面を広げてください。スクロールで全カードを確認できます。"].filter(Boolean).join(" ");
+        status.hidden=false;layout=captureLayout(groups,body.clientWidth,body.clientHeight);
+      }
+      for(const g of layout.groups){
+        const grid=grids.get(g.type);
+        grid.style.gridTemplateColumns="repeat("+g.columns+","+layout.tile+"px)";
+        grid.style.gridAutoRows=g.tileHeight+"px";
+        grid.style.setProperty("--lv-qty-size",Math.min(15,Math.max(9,Math.floor(layout.tile*.25)))+"px");
+      }
+    }
+    function schedule(){
+      if(gone)return;
+      cancelAnimationFrame(frame);frame=requestAnimationFrame(update);
+    }
+    function dispose(){
+      if(gone)return;gone=true;cancelAnimationFrame(frame);
+      window.removeEventListener("resize",schedule);window.visualViewport?.removeEventListener("resize",schedule);
+    }
+    window.addEventListener("resize",schedule);window.visualViewport?.addEventListener("resize",schedule);
+    view.cleanup.push(dispose);schedule();back.focus({preventScroll:true});
+  }
   function shareTools(cards,name,container) {
     let url;
     try{url=makeLink(cards,name);}catch(e){container.append(el("p",e.message,"lv-recipe-note"));return;}
@@ -4685,7 +4788,14 @@ updateFloatingNav();
     const rows=sections.flatMap(s=>s.rows);let next=0,done=0;const bad=[];
     let canvas=null;
     try {
-      await Promise.all(Array.from({length:Math.min(6,rows.length)},async()=>{
+      // Check one image first. When the image route is unavailable, do not send dozens of redundant requests.
+      if(rows.length){
+        const first=rows[next++];
+        try{first.img=await loadArt(first.card);}
+        catch(e){throw new Error("画像保存用の取得テストに失敗しました（"+(e.message||"画像を取得できません")+"）。最初の未取得カード："+first.card.card_number+"。");}
+        done=1;if(!view.closed)status.textContent="画像を準備中… 1/"+rows.length+"種類";
+      }
+      await Promise.all(Array.from({length:Math.min(6,Math.max(0,rows.length-next))},async()=>{
         while(next<rows.length&&!view.closed){
           const row=rows[next++];
           try{row.img=await loadArt(row.card);}catch(e){bad.push({number:row.card.card_number,reason:e.message||"画像の取得に失敗"});}
@@ -4742,7 +4852,7 @@ updateFloatingNav();
   }
   function imageTools(cards,name,view,container) {
     const tools=el("div",undefined,"lv-recipe-card");
-    const status=el("p","画像を準備中…","lv-recipe-note");status.setAttribute("role","status");
+    const status=el("p","PNGを作成するか、全カードを画面に収めて撮影できます。","lv-recipe-note");status.setAttribute("role","status");
     const row=el("div",undefined,"lv-recipe-buttons");
     const preview=el("img",undefined,"lv-recipe-png");preview.alt=name+"のデッキ画像";preview.hidden=true;
     const grid=visualGrid(cards);
@@ -4758,15 +4868,16 @@ updateFloatingNav();
       const a=el("a");a.href=blobUrl;a.download=file.name;document.body.append(a);a.click();a.remove();
       status.textContent="写真に保存する場合は、下の画像を長押ししてください。";
     },true);
-    save.disabled=true;
+    save.disabled=true;save.hidden=true;
     const download=el("a","PNGをダウンロード","lv-recipe-btn");download.hidden=true;
-    const retry=button("再試行",()=>prepare());retry.hidden=true;
-    row.append(save,download,retry);
+    const retry=button("PNGを作成",()=>prepare());
+    const screenshot=button("スクショ用表示",()=>openCapture(cards,name,view,screenshot),true);
+    row.append(screenshot,retry,save,download);
     tools.append(status,row,preview);container.append(tools,grid);
     view.cleanup.push(()=>{if(blobUrl)URL.revokeObjectURL(blobUrl);});
     async function prepare(){
       if(busy||view.closed)return;
-      busy=true;retry.hidden=true;save.disabled=true;
+      busy=true;retry.disabled=true;save.disabled=true;
       status.textContent="画像を準備中…";
       try{
         const blob=await renderPng(cards,name,view,status);
@@ -4774,13 +4885,12 @@ updateFloatingNav();
         const filename=([...name.replace(/[\\/:*?"<>|\x00-\x1f]/g,"_")].slice(0,80).join("").trim()||"デッキ")+".png";
         file=new File([blob],filename,{type:"image/png"});blobUrl=URL.createObjectURL(blob);
         preview.src=blobUrl;preview.hidden=false;
-        download.href=blobUrl;download.download=filename;download.hidden=false;save.disabled=false;grid.hidden=true;
+        download.href=blobUrl;download.download=filename;download.hidden=false;save.disabled=false;save.hidden=false;grid.hidden=true;retry.hidden=true;
         status.textContent="PNG画像ができました。「画像を保存」または下の画像を長押しして写真に保存してください。";
       }catch(e){
-        if(!view.closed){status.textContent=(e.message||"画像の保存に失敗しました。")+" 再試行するか、下の一覧をスクリーンショットで保存できます。";retry.hidden=false;}
-      }finally{busy=false;}
+        if(!view.closed){status.textContent=(e.message||"画像の保存に失敗しました。")+" 「スクショ用表示」から全カードを撮影できます。";retry.textContent="PNGを再試行";retry.hidden=false;}
+      }finally{busy=false;retry.disabled=false;}
     }
-    prepare();
   }
   document.getElementById("lv-deck-image").addEventListener("click",()=>{
     if(!deck.length){alert("カードをデッキに追加してください。");return;}
