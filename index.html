@@ -235,6 +235,12 @@
         </select>
     </div>
   </div>
+  <div class="lv-filter-extra">
+    <label for="lv-expansion-filter">収録弾</label>
+    <select id="lv-expansion-filter">
+      <option value="">すべての収録弾</option>
+    </select>
+  </div>
   <div class="lv-filter-heart-group">
     <label for="heart-filter">ハート（所持・必要）</label>
     <div class="lv-filter-heart-row">
@@ -276,6 +282,32 @@
         <option value="全ブレード">全ブレード</option>
         <option value="none">ブレードハートなし</option>
       </select>
+  </div>
+  <div class="lv-filter-extra">
+    <div class="lv-sort-row">
+      <div>
+        <label for="lv-sort">並び替え</label>
+        <select id="lv-sort">
+          <option value="standard">標準</option>
+          <option value="release">発売日</option>
+          <option value="number">カード番号</option>
+          <option value="name">カード名</option>
+          <option value="cost">コスト</option>
+          <option value="blade">ブレード数</option>
+          <option value="heart">所持ハート合計</option>
+          <option value="score">ライブスコア</option>
+        </select>
+      </div>
+      <div>
+        <label for="lv-sort-direction">順序</label>
+        <select id="lv-sort-direction">
+          <option value="asc">昇順</option>
+          <option value="desc">降順</option>
+        </select>
+      </div>
+    </div>
+    <button id="lv-reset-search" type="button">検索条件をリセット</button>
+    <p id="lv-sort-note" hidden></p>
   </div>
 </div>
 <style>
@@ -333,6 +365,19 @@
     padding-top: 10px;
   }
   .lv-filter-blade-heart label { color: #a82064; }
+  .lv-filter-extra {
+    min-width: 0;
+    border-top: 1px solid #e4e6eb;
+    padding-top: 10px;
+  }
+  .lv-sort-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 30%); gap: 8px; }
+  .lv-sort-row > div { min-width: 0; }
+  #lv-expansion-filter { text-overflow: ellipsis; }
+  #lv-reset-search { display: block; width: 100%; min-height: 34px; margin-top: 8px; background: #fff; border: 1px solid #d6d9e0; border-radius: 8px; color: #555; font-size: 13px; }
+  #lv-sort-note { font-size: 11px; color: #666; margin: 6px 0 0; }
+  #lv-deck-completion { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #a16207; overflow-wrap: anywhere; }
+  #lv-deck-completion[data-complete="true"] { color: #16803c; }
+  #lv-deck-completion[data-over="true"] { color: #b91c1c; }
   @media (max-width: 360px) {
     .lv-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -565,7 +610,9 @@ function addToDeck(card) {
     c => c.card_type === type
   ).length;
 
-  if (typeCount >= limits[type]) {
+  // メインデッキは調整用の候補を含めて枚数超過を許可する。
+  // エネルギーと同一カードの上限は従来通り。
+  if (type === "エネルギー" && typeCount >= limits[type]) {
     alert(type + "は" + limits[type] + "枚までです");
     return;
   }
@@ -1093,6 +1140,23 @@ summary.innerHTML = [
     <strong style="color:${count > max ? "#b91c1c" : count === max ? "#a82064" : "#555"}">${count}/${max}</strong>
   </div>
 `).join("");
+let completion = document.getElementById("lv-deck-completion");
+if (!completion) {
+  completion = document.createElement("p");
+  completion.id = "lv-deck-completion";
+  summary.after(completion);
+}
+const differences = [
+  ["メンバー", memberCount, 48],
+  ["ライブ", liveCount, 12],
+  ["エネルギー", energyCount, 12]
+].filter(([,count,max]) => count !== max);
+const exact = !differences.length && deck.length === 72;
+completion.dataset.complete = String(exact);
+completion.dataset.over = String(differences.some(([,count,max]) => count > max));
+completion.textContent = exact ? "構築完了（枚数）" :
+  "未完成" + (differences.length ? "：" + differences.map(([label,count,max]) =>
+    label + Math.abs(count-max) + "枚" + (count > max ? "超過" : "不足")).join("・") : "：カード種類を確認");
 renderDeckStats();
 list.replaceChildren();
 
@@ -1392,6 +1456,183 @@ function lvEffectPreview(card, terms) {
   return preview.length > 160 ? preview.slice(0, 160) + "…" : preview;
 }
 
+// 公式の収録商品マスターと商品発売日（2026-12-13取得）。
+// 更新スクリプトの source_product を優先。古いDBは公式画像フォルダーから照合する。
+const lvProductSnapshot = {
+  "PBLS02": {
+    "name": "プレミアムブースター ラブライブ！サンシャイン!! DUO",
+    "date": "2026-12-19"
+  },
+  "BP08": {
+    "name": "ブースターパック まじかる♡とり～と",
+    "date": "2026-11-14"
+  },
+  "CLLS01": {
+    "name": "コレクション クリアポケット ラブライブ！サンシャイン!!",
+    "date": "2026-10-24"
+  },
+  "PBLL02": {
+    "name": "プレミアムブースター ラブライブ！DUO",
+    "date": "2026-10-03"
+  },
+  "BP07": {
+    "name": "ブースターパック MELLOW MOMENT",
+    "date": "2026-08-08"
+  },
+  "NSD02": {
+    "name": "スタートデッキ ラブライブ！虹ヶ咲学園スクールアイドル同好会 cheer",
+    "date": "2026-08-08"
+  },
+  "PBSP02": {
+    "name": "プレミアムブースター ラブライブ！スーパースター!! DUO",
+    "date": "2026-06-27"
+  },
+  "BP06": {
+    "name": "ブースターパック Royal Holiday",
+    "date": "2026-05-30"
+  },
+  "SPSD02": {
+    "name": "スタートデッキ ラブライブ！スーパースター!! cheer",
+    "date": "2026-05-30"
+  },
+  "CLHS01": {
+    "name": "コレクション クリアポケット ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+    "date": "2026-05-30"
+  },
+  "PBHS": {
+    "name": "プレミアムブースター 蓮ノ空女学院スクールアイドルクラブ",
+    "date": "2026-05-01"
+  },
+  "BP05": {
+    "name": "ブースターパック Anniversary 2026",
+    "date": "2026-02-28"
+  },
+  "HSSD01": {
+    "name": "スタートデッキ ラブライブ！蓮ノ空女学院スクールアイドルクラブ",
+    "date": "2026-02-28"
+  },
+  "SSD01": {
+    "name": "スタートデッキ ラブライブ！サンシャイン!!",
+    "date": "2026-02-28"
+  },
+  "PBN": {
+    "name": "プレミアムブースター ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "date": "2025-12-19"
+  },
+  "BP04": {
+    "name": "ブースターパック SAPPHIRE MOON",
+    "date": "2025-11-22"
+  },
+  "PBLL": {
+    "name": "プレミアムブースター ラブライブ！",
+    "date": "2025-09-19"
+  },
+  "BP03": {
+    "name": "ブースターパック　夏、はじまる。",
+    "date": "2025-08-09"
+  },
+  "PLSD01": {
+    "name": "スタートデッキ ラブライブ！",
+    "date": "2025-08-09"
+  },
+  "PBLS": {
+    "name": "プレミアムブースター ラブライブ！サンシャイン!!",
+    "date": "2025-06-21"
+  },
+  "BP02": {
+    "name": "ブースターパック NEXT STEP",
+    "date": "2025-05-31"
+  },
+  "PBSP": {
+    "name": "プレミアムブースター ラブライブ！スーパースター!!",
+    "date": "2025-04-19"
+  },
+  "BP01": {
+    "name": "ブースターパック vol.1",
+    "date": "2025-02-08"
+  },
+  "NSD01": {
+    "name": "スタートデッキ ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+    "date": "2025-02-08"
+  },
+  "SPSD01": {
+    "name": "スタートデッキ ラブライブ！スーパースター!!",
+    "date": "2025-02-08"
+  },
+  "PR": {
+    "name": "PRカード",
+    "date": null
+  }
+};
+const lvSortCollator = new Intl.Collator("ja", {numeric:true, sensitivity:"base"});
+function lvCardProduct(card) {
+  const source = card.colors?.source_product;
+  const folder = String(card.image_url || "").trim().split("/")[0];
+  const code = String(source?.code || (String(card.image_url || "").includes("/") ? folder : "") || "__unknown").toUpperCase();
+  const known = Object.prototype.hasOwnProperty.call(lvProductSnapshot, code) ? lvProductSnapshot[code] : null;
+  const name = String(source?.name || known?.name || (code === "__UNKNOWN" ? "収録弾不明" : code + "（名称未取得）"));
+  const rawDate = source?.release_date || known?.date;
+  const date = typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
+  return {code, name, date};
+}
+
+function lvRefreshExpansionFilter() {
+  const select = document.getElementById("lv-expansion-filter");
+  const current = select.value;
+  const products = new Map();
+  for (const card of allCards) {
+    const p = lvCardProduct(card);
+    if (!products.has(p.code) || (!products.get(p.code).date && p.date)) products.set(p.code,p);
+  }
+  const ordered = [...products.values()].sort((a,b) =>
+    a.date && b.date ? b.date.localeCompare(a.date) || lvSortCollator.compare(a.name,b.name) :
+    a.date ? -1 : b.date ? 1 : lvSortCollator.compare(a.name,b.name));
+  select.replaceChildren(new Option("すべての収録弾", ""));
+  for (const p of ordered) select.add(new Option(p.name,p.code));
+  if (products.has(current)) select.value = current;
+}
+
+function lvSortSearchResults(cards) {
+  const key = document.getElementById("lv-sort").value;
+  const desc = document.getElementById("lv-sort-direction").value === "desc";
+  const note = document.getElementById("lv-sort-note");
+  note.hidden = key !== "release";
+  note.textContent = "発売日未確認・PRなどは最後に表示";
+  if (key === "standard") return desc ? cards.slice().reverse() : cards;
+  const val = card => {
+    switch (key) {
+      case "release": return lvCardProduct(card).date;
+      case "number": return String(card.card_number || "").trim() || null;
+      case "name": return String(card.name || "").trim() || null;
+      case "cost": return card.card_type === "メンバー" ? lvAnalysisNumber(card.cost) : null;
+      case "blade": return card.card_type === "メンバー" ? lvAnalysisNumber(card.blade) : null;
+      case "heart": {
+        const hearts = card.card_type === "メンバー" ? lvReadMemberHearts(card) : null;
+        return hearts ? Object.values(hearts).reduce((sum,n)=>sum+n,0) : null;
+      }
+      case "score": return card.card_type === "ライブ" ? lvAnalysisNumber(card.score) : null;
+      default: return null;
+    }
+  };
+  return cards.map((card,index)=>({card,index,value:val(card)})).sort((a,b)=>{
+    if (a.value === null) return b.value === null ? a.index-b.index : 1;
+    if (b.value === null) return -1;
+    const diff = typeof a.value === "number" ? a.value-b.value : lvSortCollator.compare(a.value,b.value);
+    return (desc ? -diff : diff) || a.index-b.index;
+  }).map(row=>row.card);
+}
+
+function lvResetSearch() {
+  for (const id of ["kind-filter","series-filter","unit-filter","cost-filter","blade-filter",
+    "live-score-filter","heart-filter","blade-heart-filter","lv-expansion-filter","search","lv-effect-search"]) {
+    document.getElementById(id).value = "";
+  }
+  document.getElementById("heart-count-filter").value = "1";
+  document.getElementById("lv-sort").value = "standard";
+  document.getElementById("lv-sort-direction").value = "asc";
+  renderCards();
+}
+
 let lvCardLimit = 100;
 let lvFilteredCards = [];
 let lvActiveEffectTerms = [];
@@ -1416,7 +1657,9 @@ const selectedSeries = document.getElementById("series-filter").value;
 const selectedScore = document.getElementById("live-score-filter").value;
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
 const selectedBladeHeartCount = 1;
+const selectedExpansion = document.getElementById("lv-expansion-filter").value;
 const filtered = allCards.filter(card => {
+  if (selectedExpansion && lvCardProduct(card).code !== selectedExpansion) return false;
   if (selectedSeries !== "" &&
     !String(card.card_number || "").startsWith(selectedSeries)) {
   return false;
@@ -1487,7 +1730,7 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
 });
 
 
-      lvFilteredCards = filtered;
+      lvFilteredCards = lvSortSearchResults(filtered);
       lvActiveEffectTerms = effectTerms;
       lvCardLimit = 100;
       document.getElementById("cards").replaceChildren();
@@ -1584,6 +1827,7 @@ element.addEventListener("click", () => {
         }
 
         lvRefreshScoreFilter();
+        lvRefreshExpansionFilter();
         renderCards();
         renderDeck();
       } catch (error) {
@@ -1758,7 +2002,8 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 document.getElementById("heart-count-filter").addEventListener("change", renderCards);
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
-for (const id of ["live-score-filter", "blade-heart-filter"]) {
+document.getElementById("lv-reset-search").addEventListener("click", lvResetSearch);
+for (const id of ["live-score-filter", "blade-heart-filter", "lv-expansion-filter", "lv-sort", "lv-sort-direction"]) {
   document.getElementById(id).addEventListener("change", renderCards);
 }
 function showCardDetail(card) {
@@ -2454,7 +2699,7 @@ window.lovecaSetCloudDeckRepresentative = async (index, cardNumber) => {
   };
 
   const valid = cards =>
-    Array.isArray(cards) && cards.length <= 72 &&
+    Array.isArray(cards) &&
     cards.every(c => c &&
       typeof c.card_number === "string" &&
       ["メンバー","ライブ","エネルギー"].includes(c.card_type));
@@ -3591,7 +3836,7 @@ if (Array.isArray(cards)) {
       Math.min(count / max * 100, 100) + "%";
 
     bar.style.background =
-      count === max ? "#d34d92" : "#e6a23c";
+      count > max ? "#b91c1c" : count === max ? "#d34d92" : "#e6a23c";
 
     track.append(bar);
 
@@ -3610,7 +3855,7 @@ if (Array.isArray(cards)) {
 
   status.textContent = complete
     ? "✓ 構築完了（枚数）"
-    : "構築途中";
+    : "未完成（枚数）";
 
   status.style.cssText =
     "font-weight:bold;margin-top:10px;font-size:13px;";
