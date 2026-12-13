@@ -129,7 +129,7 @@
   <div id="lv-deck-summary"></div>
   <div class="lv-deck-actions">
     <button type="button" id="lv-deck-image">デッキ画像</button>
-    <button type="button" id="lv-deck-stats-toggle" aria-expanded="false" aria-controls="deck-stats">ブレハ集計 ▾</button>
+    <button type="button" id="lv-deck-stats-toggle" aria-expanded="false" aria-controls="deck-stats">デッキ分析 ▾</button>
     <button type="button" id="lv-deck-more-toggle" aria-expanded="false" aria-controls="lv-deck-more" hidden>その他 ▾</button>
   </div>
   <div id="deck-stats" hidden></div>
@@ -407,7 +407,59 @@
     font-size: 11px;
   }
   .lv-stat-cell strong { font-size: 17px; }
+  .lv-stat-cell small { font-size: 10px; color: #555; text-align: center; }
   .lv-stat-unknown { color: #a16207; margin-top: 6px; }
+  .lv-analysis-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin: 0 0 12px;
+  }
+  .lv-analysis-tabs button {
+    min-height: 36px;
+    padding: 3px;
+    border: 1px solid #d6d9e0;
+    border-radius: 7px;
+    background: #f5f6fa;
+    color: #333;
+    font-weight: 700;
+    font-size: 12px;
+  }
+  .lv-analysis-tabs button[aria-pressed="true"] {
+    background: #fce7f3;
+    color: #a82064;
+    border-color: #ec4899;
+  }
+  .lv-analysis-caption { font-size: 11px; color: #666; line-height: 1.5; margin: 5px 0; }
+  .lv-analysis-summary {
+    margin: 8px 0;
+    padding: 8px;
+    background: #f5f6fa;
+    border-radius: 7px;
+    line-height: 1.6;
+  }
+  .lv-analysis-dist {
+    display: grid;
+    gap: 7px;
+    margin: 10px 0;
+  }
+  .lv-analysis-row {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) 40px;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .lv-analysis-row.with-blade { grid-template-columns: 40px minmax(0, 1fr) 36px 68px; }
+  .lv-analysis-bar {
+    height: 10px;
+    border-radius: 20px;
+    background: #f0edf1;
+    overflow: hidden;
+  }
+  .lv-analysis-bar span { display: block; height: 100%; border-radius: inherit; background: #ec4899; }
+  .lv-analysis-row .lv-analysis-amount { text-align: right; font-weight: 700; }
+  .lv-analysis-row .lv-analysis-average { text-align: right; color: #555; font-size: 11px; }
   #lv-deck-more .lv-extra { margin: 6px 0; }
   @media (max-width: 360px) {
     .lv-deck-actions button { font-size: 12px; }
@@ -611,53 +663,218 @@ function lvRefreshScoreFilter() {
   if (values.map(String).includes(current)) select.value = current;
 }
 
-function renderDeckStats() {
-  const counts = Object.fromEntries(lvBladeHeartKeys.map(key => [key, 0]));
-  let unknown = 0;
-  for (const card of deck) {
-    if (!["メンバー", "ライブ"].includes(card.card_type)) continue;
+const lvHeartKeys = ["赤", "黄", "緑", "青", "紫", "桃", "橙", "無", "ALL"];
+const lvAnalysisColors = {
+  "赤":"#c62828", "黄":"#9a7100", "緑":"#207343",
+  "青":"#2056bc", "紫":"#7c3ab2", "桃":"#b52972",
+  "橙":"#b45309", "無":"#51565d"
+};
+
+function lvAnalysisNumber(value) {
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  const raw = String(value).normalize("NFKC").trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
+// 認識できない表記を0個として集計しない。
+function lvReadMemberHearts(card) {
+  const raw = card.hearts?.raw;
+  if (typeof raw !== "string") return null;
+  const text = raw.normalize("NFKC").trim();
+  if (!text) return null;
+  const counts = Object.fromEntries(lvHeartKeys.map(key => [key, 0]));
+  if (/^(?:0|なし|[-－―—–]+)$/.test(text)) return counts;
+  const pattern = /(ALL|無色|[赤黄緑青紫桃橙無])\s*\+?(\d*)/gi;
+  if (text.replace(pattern, "").replace(/[\s,、/・]+/g, "") !== "") return null;
+  const matches = [...text.matchAll(pattern)];
+  if (!matches.length) return null;
+  for (const match of matches) {
+    const key = match[1].toUpperCase() === "ALL" ? "ALL" :
+      match[1] === "無色" ? "無" : match[1];
+    const count = match[2] === "" ? 1 : lvAnalysisNumber(match[2]);
+    if (count === null) return null;
+    counts[key] += count;
+  }
+  return counts;
+}
+
+function lvAnalyzeDeck(cards) {
+  const costs = new Map();
+  const scores = new Map();
+  const hearts = Object.fromEntries(lvHeartKeys.map(key => [key, 0]));
+  const bladeHearts = Object.fromEntries(lvBladeHeartKeys.map(key => [key, 0]));
+  const bladeCardCounts = Object.fromEntries(lvBladeHeartKeys.map(key => [key, 0]));
+  const a = {
+    members: 0, lives: 0, main: 0, costUnknown: 0, scoreUnknown: 0,
+    heartUnknown: 0, bladeUnknown: 0, iconUnknown: 0, iconNone: 0,
+    bladeSum: 0, bladeKnown: 0, scoreSum: 0, scoreKnown: 0,
+    costs, scores, hearts, bladeHearts, bladeCardCounts
+  };
+  // 1レコード＝1採用枚数。同じカードの複数採用もすべて集計する。
+  for (const card of cards) {
+    if (card.card_type === "メンバー") {
+      a.members++;
+      const cost = lvAnalysisNumber(card.cost);
+      const blade = lvAnalysisNumber(card.blade);
+      if (blade === null) a.bladeUnknown++;
+      else {
+        a.bladeSum += blade;
+        a.bladeKnown++;
+      }
+      if (cost === null) a.costUnknown++;
+      else {
+        const row = costs.get(cost) || {value: cost, count: 0, bladeSum: 0, bladeKnown: 0};
+        row.count++;
+        if (blade !== null) {
+          row.bladeSum += blade;
+          row.bladeKnown++;
+        }
+        costs.set(cost, row);
+      }
+      const memberHearts = lvReadMemberHearts(card);
+      if (!memberHearts) a.heartUnknown++;
+      else for (const key of lvHeartKeys) hearts[key] += memberHearts[key];
+    } else if (card.card_type === "ライブ") {
+      a.lives++;
+      const score = lvAnalysisNumber(card.score);
+      if (score === null) a.scoreUnknown++;
+      else {
+        a.scoreSum += score;
+        a.scoreKnown++;
+        scores.set(score, (scores.get(score) || 0) + 1);
+      }
+    } else continue;
+    a.main++;
     if (!lvHasConfirmedBladeHearts(card)) {
-      unknown++;
+      a.iconUnknown++;
       continue;
     }
     const icons = lvReadBladeHearts(card);
-    for (const key of lvBladeHeartKeys) counts[key] += icons[key];
+    if (lvBladeHeartKeys.every(key => icons[key] === 0)) a.iconNone++;
+    for (const key of lvBladeHeartKeys) {
+      bladeHearts[key] += icons[key];
+      if (icons[key] > 0) bladeCardCounts[key]++;
+    }
   }
-  let stats = document.getElementById("deck-stats");
-  if (!stats) {
-    stats = document.createElement("div");
-    stats.id = "deck-stats";
-    stats.hidden = true;
-    document.getElementById("deck-list").before(stats);
-  }
-  stats.replaceChildren();
-  const heading = document.createElement("strong");
-  heading.textContent = "ブレードハート合計";
-  stats.append(heading);
-  const grid = document.createElement("div");
-  grid.className = "lv-stat-grid";
-  const colorStyles = {
-    "赤":"#c62828", "黄":"#9a7100", "緑":"#207343",
-    "青":"#2056bc", "紫":"#7c3ab2", "桃":"#b52972",
-    "橙":"#b45309", "無":"#51565d"
-  };
-  for (const key of lvBladeHeartKeys) {
-    const cell = document.createElement("div");
-    cell.className = "lv-stat-cell";
-    const label = document.createElement("span");
-    label.textContent = lvBladeHeartLabels[key] || key;
-    const value = document.createElement("strong");
-    value.textContent = counts[key];
-    if (colorStyles[key]) value.style.color = colorStyles[key];
+  return a;
+}
+
+let lvAnalysisTab = "blade-hearts";
+
+function lvAnalysisElement(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function lvAnalysisPercent(count, total) {
+  return total ? (100 * count / total).toFixed(1).replace(/\.0$/, "") + "%" : "—";
+}
+
+function lvAnalysisGrid(keys, counts, cardCounts = null, total = 0) {
+  const grid = lvAnalysisElement("div", "lv-stat-grid");
+  for (const key of keys) {
+    const cell = lvAnalysisElement("div", "lv-stat-cell");
+    const label = lvAnalysisElement("span", "", lvBladeHeartLabels[key] || key);
+    const value = lvAnalysisElement("strong", "", counts[key]);
+    if (lvAnalysisColors[key]) value.style.color = lvAnalysisColors[key];
     cell.append(label, value);
+    if (cardCounts) {
+      cell.append(lvAnalysisElement(
+        "small", "", cardCounts[key] + "枚 / " + lvAnalysisPercent(cardCounts[key], total)
+      ));
+    }
     grid.append(cell);
   }
-  stats.append(grid);
-  if (unknown) {
-    const warning = document.createElement("div");
-    warning.className = "lv-stat-unknown";
-    warning.textContent = "未確認カード：" + unknown + "枚";
-    stats.append(warning);
+  return grid;
+}
+
+function lvAnalysisDistribution(rows, unit, withBlade) {
+  const list = lvAnalysisElement("div", "lv-analysis-dist");
+  const max = Math.max(1, ...rows.map(row => row.count));
+  for (const row of rows) {
+    const line = lvAnalysisElement("div", "lv-analysis-row" + (withBlade ? " with-blade" : ""));
+    const label = lvAnalysisElement("span", "", row.value + unit);
+    const bar = lvAnalysisElement("div", "lv-analysis-bar");
+    const fill = document.createElement("span");
+    fill.style.width = (100 * row.count / max) + "%";
+    bar.append(fill);
+    const amount = lvAnalysisElement("span", "lv-analysis-amount", row.count + "枚");
+    line.append(label, bar, amount);
+    if (withBlade) {
+      const average = row.bladeKnown ? (row.bladeSum / row.bladeKnown).toFixed(1) + "本" : "—";
+      line.append(lvAnalysisElement("span", "lv-analysis-average",
+        "平均 " + average + (row.bladeKnown < row.count && row.bladeKnown ? "*" : "")));
+    }
+    list.append(line);
+  }
+  if (!rows.length) list.append(lvAnalysisElement("div", "lv-analysis-caption", "集計できるカードがありません"));
+  return list;
+}
+
+function renderDeckStats() {
+  const stats = document.getElementById("deck-stats");
+  if (!stats) return;
+  const a = lvAnalyzeDeck(deck);
+  stats.replaceChildren();
+
+  const tabs = lvAnalysisElement("div", "lv-analysis-tabs");
+  tabs.setAttribute("role", "group");
+  tabs.setAttribute("aria-label", "デッキ分析の種類");
+  for (const [id, name] of [
+    ["blade-hearts", "ブレハ"], ["cost", "コスト"], ["heart", "ハート"], ["live", "ライブ"]
+  ]) {
+    const btn = lvAnalysisElement("button", "", name);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(lvAnalysisTab === id));
+    btn.addEventListener("click", () => {
+      lvAnalysisTab = id;
+      renderDeckStats();
+    });
+    tabs.append(btn);
+  }
+  stats.append(tabs);
+  const warn = text => stats.append(lvAnalysisElement("div", "lv-stat-unknown", text));
+
+  if (lvAnalysisTab === "blade-hearts") {
+    stats.append(lvAnalysisElement("strong", "", "ブレードハート合計"));
+    stats.append(lvAnalysisElement("div", "lv-analysis-caption",
+      "上段：アイコン個数／下段：採用カード枚数・メインデッキ" + a.main +
+      "枚中の割合"));
+    stats.append(lvAnalysisGrid(lvBladeHeartKeys, a.bladeHearts, a.bladeCardCounts, a.main));
+    stats.append(lvAnalysisElement("div", "lv-analysis-summary",
+      "ブレハなし：" + a.iconNone + "枚（" + lvAnalysisPercent(a.iconNone, a.main) + "）"));
+    if (a.iconUnknown) warn("未確認カード：" + a.iconUnknown + "枚（確認済み分のみ集計）");
+  } else if (lvAnalysisTab === "cost") {
+    stats.append(lvAnalysisElement("strong", "", "メンバーのコスト分布"));
+    const average = a.bladeKnown ? (a.bladeSum / a.bladeKnown).toFixed(1) + "本" : "—";
+    stats.append(lvAnalysisElement("div", "lv-analysis-summary",
+      "メンバー：" + a.members + "枚 ／ 平均ブレード：" + average));
+    stats.append(lvAnalysisElement("div", "lv-analysis-caption", "コスト別の枚数・平均ブレード数"));
+    stats.append(lvAnalysisDistribution([...a.costs.values()].sort((x, y) => x.value-y.value), "", true));
+    if (a.costUnknown) warn("コスト未取得：" + a.costUnknown + "枚");
+    if (a.bladeUnknown) warn("ブレード未取得：" + a.bladeUnknown + "枚（* 平均は取得済みのカードのみ）");
+  } else if (lvAnalysisTab === "heart") {
+    stats.append(lvAnalysisElement("strong", "", "メンバーの所持ハート合計"));
+    stats.append(lvAnalysisElement("div", "lv-analysis-caption",
+      "メンバー" + a.members + "枚分。ライブの必要ハート・ブレードハートは含めません。"));
+    stats.append(lvAnalysisGrid(lvHeartKeys, a.hearts));
+    const total = Object.values(a.hearts).reduce((sum, n) => sum + n, 0);
+    stats.append(lvAnalysisElement("div", "lv-analysis-summary", "所持ハート合計：" + total + "個"));
+    if (a.heartUnknown) warn("所持ハート未取得・不明：" + a.heartUnknown + "枚（確認済み分のみ集計）");
+  } else if (lvAnalysisTab === "live") {
+    stats.append(lvAnalysisElement("strong", "", "ライブスコア分布"));
+    const average = a.scoreKnown ? (a.scoreSum / a.scoreKnown).toFixed(1) + "点" : "—";
+    stats.append(lvAnalysisElement("div", "lv-analysis-summary",
+      "ライブ：" + a.lives + "枚 ／ 平均スコア：" + average));
+    stats.append(lvAnalysisElement("div", "lv-analysis-caption", "カード記載の基本スコア。効果による変動は含みません。"));
+    const rows = [...a.scores].sort((x, y) => x[0]-y[0]).map(([value, count]) => ({value,count}));
+    stats.append(lvAnalysisDistribution(rows, "点", false));
+    if (a.scoreUnknown) warn("スコア未取得：" + a.scoreUnknown + "枚");
   }
 }
 function renderDeck() {
@@ -780,7 +997,7 @@ list.append(item);
 }
 const imageButton = document.getElementById("lv-deck-image");
 const lvDeckPanels = [
-  ["lv-deck-stats-toggle", "deck-stats", "ブレハ集計"],
+  ["lv-deck-stats-toggle", "deck-stats", "デッキ分析"],
   ["lv-deck-more-toggle", "lv-deck-more", "その他"]
 ];
 for (const [buttonId, panelId, label] of lvDeckPanels) {
