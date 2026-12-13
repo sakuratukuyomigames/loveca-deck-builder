@@ -71,6 +71,17 @@ export async function onRequest({request}) {
     });
 
     if (upstream.status !== 200) {
+      // Temporary diagnostics: only public card paths and selected response metadata.
+      const responseHeaders = {};
+      for (const name of ["content-type", "server", "cache-control", "cf-cache-status", "cf-ray", "age", "via", "x-cache"]) {
+        const value = upstream.headers.get(name);
+        if (value !== null) responseHeaders[name] = value.slice(0, 160);
+      }
+      console.warn("CARD_IMAGE_UPSTREAM_FAILURE", JSON.stringify({
+        path,
+        status: upstream.status,
+        responseHeaders
+      }));
       await upstream.body?.cancel();
       return error(
         [403,404,429].includes(upstream.status) ? upstream.status : 502,
