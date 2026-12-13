@@ -2145,6 +2145,29 @@ function lvDecklogRecipe(cards) {
   };
 }
 
+// 以前のSafariブックマーク「ラブカ自動入力」向けのデータ形式。
+ // デッキビルダーからはURLを作るだけで、公式画面の操作・通信・発行は行わない。
+function lvDecklogBookmarkUrl(cards, title) {
+  const recipe = lvDecklogRecipe(cards);
+  if (!recipe.complete) return "";
+  const types = { "メンバー": "M", "ライブ": "L", "エネルギー": "E" };
+  const groups = new Map();
+  for (const card of cards) {
+    const number = String(card.card_number || "").trim();
+    const kind = types[card.card_type];
+    const key = JSON.stringify([number, kind]);
+    const row = groups.get(key) || [number, 0, kind];
+    row[1]++;
+    groups.set(key, row);
+  }
+  const grouped = [...groups.values()].sort((a,b) =>
+    Number(a[2] === "E") - Number(b[2] === "E"));
+  const payload = { v: 1, title: String(title || "").trim() || "デッキ", cards: grouped };
+  const url = new URL(LV_DECKLOG_URL);
+  url.hash = "loveca-deck=" + encodeURIComponent(JSON.stringify(payload));
+  return url.toString();
+}
+
 function lvDecklogCode(value) {
   const raw = String(value || "").trim();
   if (!raw) return "";
@@ -2227,7 +2250,20 @@ decklogExportButton.onclick = () => {
     recipe.kinds.map((k,i) => k + " " + recipe.totals[k] + "/" + [48,12,12][i]).join("  /  "));
   main.append(result);
   if (!recipe.complete) main.append(make("p", "lv-dl-note", "未完成：" + recipe.differences.join("・")));
-  main.append(make("p", "lv-dl-note", "カード番号と枚数を確認しながら公式サイトへ入力してください。自動入力・コードの自動発行は行いません。"));
+  if (recipe.complete) {
+    const bookmarkUrl = lvDecklogBookmarkUrl(deck, deckNameInput.value);
+    if (bookmarkUrl) {
+      const bookmarkLink = make("a", "lv-dl-primary lv-dl-bookmark", "ブックマークレット用に開く");
+      bookmarkLink.href = bookmarkUrl;
+      bookmarkLink.target = "_blank";
+      bookmarkLink.rel = "noopener noreferrer";
+      main.append(bookmarkLink);
+      const bookmarkInfo = make("p", "lv-dl-note",
+        "既存のSafariブックマーク「ラブカ自動入力」用のデータを渡します。公式の利用条件で許容される場合のみ利用してください。コード発行は手動です。");
+      main.append(bookmarkInfo);
+    }
+  }
+  main.append(make("p", "lv-dl-note", "手動で入力する場合は、下のカード番号と枚数を利用してください。"));
   const actions = make("div", "lv-dl-actions");
   const feedback = make("p", "lv-dl-feedback", "");
   feedback.setAttribute("role", "status");
@@ -2265,7 +2301,7 @@ decklogExportButton.onclick = () => {
   ].join("\n");
   actions.append(button("レシピをコピー", () => copy(recipeText, "レシピをコピーしました")));
   if (recipe.complete) {
-    const official = make("a", "lv-dl-primary", "DECK LOGを開く");
+    const official = make("a", "lv-dl-primary lv-dl-manual-link", "DECK LOGを開く");
     official.href = LV_DECKLOG_URL;
     official.target = "_blank";
     official.rel = "noopener noreferrer";
@@ -2381,6 +2417,8 @@ decklogExportButton.onclick = () => {
     .lv-dl-overlay button:disabled {opacity:.55;cursor:default;}
     .lv-dl-primary {background:#ec4899;color:white;border-color:#ec4899;font-weight:bold;}
     .lv-dl-primary[hidden],.lv-dl-fallback[hidden] {display:none!important;}
+    .lv-dl-manual-link {background:white;border-color:#d6d9e0;color:#222;font-weight:normal;}
+    .lv-dl-bookmark {display:flex;width:100%;min-height:48px;margin:12px 0 0;font-size:15px;}
     .lv-dl-progress {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 0 6px;font-size:14px;}
     .lv-dl-block {background:white;border-radius:12px;padding:10px;margin:10px 0;}
     .lv-dl-block h4 {margin:2px 0 8px;font-size:15px;color:#a82064;}
