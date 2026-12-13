@@ -709,7 +709,7 @@ function lvAnalyzeDeck(cards) {
   const bladeCardCounts = Object.fromEntries(lvBladeHeartKeys.map(key => [key, 0]));
   const a = {
     members: 0, lives: 0, main: 0, costUnknown: 0, scoreUnknown: 0,
-    heartUnknown: 0, bladeUnknown: 0, iconUnknown: 0, iconNone: 0,
+    heartUnknown: 0, bladeUnknown: 0, iconUnknown: 0, iconNone: 0, iconNoneScore: 0,
     bladeSum: 0, bladeKnown: 0, scoreSum: 0, scoreKnown: 0,
     costs, scores, hearts, bladeHearts, bladeCardCounts
   };
@@ -753,7 +753,12 @@ function lvAnalyzeDeck(cards) {
       continue;
     }
     const icons = lvReadBladeHearts(card);
-    if (lvBladeHeartKeys.every(key => icons[key] === 0)) a.iconNone++;
+    // 加点音符だけではライブ成功に必要な色を満たせない。
+    // ほかのブレードハートを持つカードは重複して数えない。
+    if (lvBladeHeartKeys.every(key => key === "スコア" || icons[key] === 0)) {
+      a.iconNone++;
+      if (icons["スコア"] > 0) a.iconNoneScore++;
+    }
     for (const key of lvBladeHeartKeys) {
       bladeHearts[key] += icons[key];
       if (icons[key] > 0) bladeCardCounts[key]++;
@@ -847,7 +852,8 @@ function renderDeckStats() {
       "枚中の割合"));
     stats.append(lvAnalysisGrid(lvBladeHeartKeys, a.bladeHearts, a.bladeCardCounts, a.main));
     stats.append(lvAnalysisElement("div", "lv-analysis-summary",
-      "ブレハなし：" + a.iconNone + "枚（" + lvAnalysisPercent(a.iconNone, a.main) + "）"));
+      "ブレハなし：" + a.iconNone + "枚（" + lvAnalysisPercent(a.iconNone, a.main) +
+      "） うち加点音符：" + a.iconNoneScore + "枚"));
     if (a.iconUnknown) warn("未確認カード：" + a.iconUnknown + "枚（確認済み分のみ集計）");
   } else if (lvAnalysisTab === "cost") {
     stats.append(lvAnalysisElement("strong", "", "メンバーのコスト分布"));
