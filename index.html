@@ -124,6 +124,7 @@
   <div class="lv-deck-actions">
     <button type="button" id="lv-deck-image">デッキ画像</button>
     <button type="button" id="lv-deck-stats-toggle" aria-expanded="false" aria-controls="deck-stats">デッキ分析 ▾</button>
+    <button type="button" id="lv-decklog-quick" aria-label="DECK LOGを開く（ブックマーク連携）">DECK LOG</button>
     <button type="button" id="lv-deck-more-toggle" aria-expanded="false" aria-controls="lv-deck-more" hidden>その他 ▾</button>
   </div>
   <div id="deck-stats" hidden></div>
@@ -395,7 +396,7 @@
   .lv-deck-count strong { display: block; font-size: 16px; }
   .lv-deck-actions {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     margin-bottom: 8px;
   }
@@ -409,6 +410,14 @@
     background: #fff;
     font-size: 13px;
     font-weight: 700;
+  }
+  .lv-deck-actions #lv-decklog-quick {
+    border-color: #ec4899;
+    color: #a82064;
+    background: #fff3f9;
+  }
+  @media (max-width: 430px) {
+    .lv-deck-actions button { font-size: 12px; padding: 5px 2px; min-height: 40px; }
   }
   .lv-deck-actions button[aria-expanded="true"] {
     border-color: #ec4899;
@@ -501,7 +510,7 @@
   .lv-analysis-row .lv-analysis-average { text-align: right; color: #555; font-size: 11px; }
   #lv-deck-more .lv-extra { margin: 6px 0; }
   @media (max-width: 360px) {
-    .lv-deck-actions button { font-size: 12px; }
+    .lv-deck-actions button { font-size: 11px; }
   }
   .lv-card-icon-details { white-space: pre-wrap; line-height: 1.45; }
   .lv-search-fields { display: grid; gap: 8px; }
@@ -2166,6 +2175,20 @@ function lvDecklogBookmarkUrl(cards, title) {
   const url = new URL(LV_DECKLOG_URL);
   url.hash = "loveca-deck=" + encodeURIComponent(JSON.stringify(payload));
   return url.toString();
+}
+
+// デッキ編集から直接開く。既存のブックマーク用URLをそのまま再利用する。
+const lvDecklogQuickButton = document.getElementById("lv-decklog-quick");
+if (lvDecklogQuickButton) {
+  lvDecklogQuickButton.addEventListener("click", () => {
+    const url = lvDecklogBookmarkUrl(deck, deckNameInput.value);
+    if (!url) {
+      const recipe = lvDecklogRecipe(deck);
+      alert("未完成：" + recipe.differences.join("・"));
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  });
 }
 
 function lvDecklogCode(value) {
