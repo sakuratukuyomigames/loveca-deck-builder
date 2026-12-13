@@ -413,10 +413,49 @@
     .lv-deck-actions button { font-size: 12px; }
   }
   .lv-card-icon-details { white-space: pre-wrap; line-height: 1.45; }
+  .lv-search-fields { display: grid; gap: 8px; }
+  .lv-effect-preview {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin-top: 7px;
+    border-top: 1px solid #e5e7eb;
+    padding-top: 7px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #555;
+    overflow-wrap: anywhere;
+  }
+  #lv-more-cards {
+    width: 100%;
+    margin: 12px 0 72px;
+    padding: 12px;
+    background: white;
+    border: 1px solid #d6d9e0;
+    border-radius: 10px;
+    color: #a82064;
+    font-size: 15px;
+    font-weight: bold;
+  }
+  #lv-more-cards[hidden] { display: none !important; }
+  .lv-effect-detail {
+    margin-top: 16px;
+    padding: 12px;
+    border-radius: 10px;
+    background: #f5f6fa;
+    font-size: 14px;
+  }
+  .lv-effect-detail strong { display: block; margin-bottom: 6px; }
+  .lv-effect-detail div { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 </style>
-    <input id="search" placeholder="カード名・カード番号で検索">
+    <div class="lv-search-fields">
+      <input id="search" type="search" aria-label="カード名・カード番号" placeholder="カード名・カード番号で検索">
+      <input id="lv-effect-search" type="search" aria-label="効果テキスト検索" placeholder="効果テキスト（例：控え室 手札）">
+    </div>
     <div id="status">カードデータの接続設定待ち</div>
- <div id="cards"></div>
+    <div id="cards"></div>
+    <button id="lv-more-cards" type="button" hidden>さらに表示</button>
 </div>
 </main>
 
@@ -899,10 +938,77 @@ if (navigator.canShare?.({ files: [file] })) {
   }
 };
 });
-    function renderCards() {
+// 公式データにHTMLや改行が含まれても、画面には文字列として表示する。
+function lvEffectText(card) {
+  if (typeof card.effect_text !== "string") return "";
+  const entities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  const text = card.effect_text
+    .replace(/<br\s*\/?\s*>|<\/(?:p|div|li)>/gi, "\n")
+    .replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, code) => {
+      const lower = code.toLowerCase();
+      if (lower[0] !== "#") return entities[lower] ?? whole;
+      const n = lower[1] === "x" ? parseInt(lower.slice(2), 16) : Number(lower.slice(1));
+      return Number.isInteger(n) && n > 0 && n <= 0x10ffff &&
+        !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : whole;
+    })
+    .replace(/\r\n?/g, "\n").trim();
+  return /^[-－―—–]+$/.test(text) ? "" : text;
+}
+
+function lvNormalizeEffect(text) {
+  return String(text || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+}
+
+function lvEffectTerms(query) {
+  return String(query || "").normalize("NFKC").trim().toLowerCase()
+    .split(/\s+/).filter(Boolean);
+}
+
+// 略称は該当しそうな効果を探すための補助。最終確認はカード本文で行う。
+function lvMatchesEffectTerm(text, term) {
+  if (text.includes(term)) return true;
+  if (term === "回収") {
+    return text.includes("控え室") && /手札に(?:加え|戻)/.test(text);
+  }
+  if (term === "ドロー") {
+    return /(?:カードを[^。]{0,25}|\d+枚(?:まで)?)(?:引く|引き|引い|引け)/.test(text);
+  }
+  if (["エネブースト", "エネ加速", "エネルギー追加"].includes(term)) {
+    return /エネルギーデッキ/.test(text) &&
+      /エネルギーゾーンに[^。]{0,20}(?:置|加え)/.test(text);
+  }
+  if (["加点", "スコア加算"].includes(term)) {
+    return /スコア[^。]{0,18}(?:\+\d+|増え|増や|加算|上が)/.test(text);
+  }
+  return false;
+}
+
+function lvMatchesEffect(card, terms) {
+  if (terms.length === 0) return true;
+  const text = lvNormalizeEffect(lvEffectText(card));
+  return !!text && terms.every(term => lvMatchesEffectTerm(text, term));
+}
+
+function lvEffectPreview(card, terms) {
+  const text = lvEffectText(card);
+  const sentences = text.split(/(?<=。|\n)/u).map(s => s.trim()).filter(Boolean);
+  const matching = sentences.find(s => {
+    return terms.some(term => lvMatchesEffectTerm(lvNormalizeEffect(s), term));
+  });
+  const preview = (matching || text).replace(/\s+/g, " ");
+  return preview.length > 160 ? preview.slice(0, 160) + "…" : preview;
+}
+
+let lvCardLimit = 100;
+let lvFilteredCards = [];
+let lvActiveEffectTerms = [];
+
+function renderCards() {
       const keyword = document.getElementById("search")
   .value.trim().toLowerCase();
-      
+const effectTerms = lvEffectTerms(document.getElementById("lv-effect-search").value);
+
 const selectedKind = document.getElementById("kind-filter").value;
 
 const selectedCost = document.getElementById("cost-filter").value;
@@ -984,18 +1090,29 @@ const matchesScore = selectedScore === "" ||
 const matchesBladeHeart = lvMatchesBladeHeart(card, selectedBladeHeart, selectedBladeHeartCount);
 
 return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHeart &&
-  matchesScore && matchesBladeHeart;
+  matchesScore && matchesBladeHeart && lvMatchesEffect(card, effectTerms);
 
 });
 
 
-      document.getElementById("status").textContent =
-        `${filtered.length}枚のカード`;
+      lvFilteredCards = filtered;
+      lvActiveEffectTerms = effectTerms;
+      lvCardLimit = 100;
+      document.getElementById("cards").replaceChildren();
+      lvAppendCards(0);
+    }
 
+    function lvAppendCards(start) {
       const container = document.getElementById("cards");
-      container.replaceChildren();
+      const end = Math.min(lvCardLimit, lvFilteredCards.length);
+      document.getElementById("status").textContent = end < lvFilteredCards.length
+        ? `${lvFilteredCards.length}枚のカード（${end}枚表示中）`
+        : `${lvFilteredCards.length}枚のカード`;
+      const more = document.getElementById("lv-more-cards");
+      more.hidden = end >= lvFilteredCards.length;
+      more.textContent = `さらに表示（残り${lvFilteredCards.length - end}枚）`;
 
-      for (const card of filtered.slice(0, 100)) {
+      for (const card of lvFilteredCards.slice(start, end)) {
         const element = document.createElement("div");
         element.className = "card";
 element.addEventListener("click", () => {
@@ -1030,6 +1147,12 @@ element.addEventListener("click", () => {
         image.style.marginBottom = "8px";
 
         element.append(image, number, name, details);
+        if (lvActiveEffectTerms.length) {
+          const preview = document.createElement("div");
+          preview.className = "lv-effect-preview";
+          preview.textContent = lvEffectPreview(card, lvActiveEffectTerms);
+          element.append(preview);
+        }
         container.append(element);
       }
     }
@@ -1048,7 +1171,7 @@ element.addEventListener("click", () => {
 
         while (true) {
           const response = await fetch(
- `${SUPABASE_URL}/rest/v1/cards?select=card_number,name,card_type,cost,score,rarity,image_url,blade,hearts,colors,blade_hearts,groups&order=id.asc&limit=${pageSize}&offset=${offset}`,
+ `${SUPABASE_URL}/rest/v1/cards?select=card_number,name,card_type,cost,score,rarity,image_url,blade,hearts,colors,blade_hearts,groups,effect_text&order=id.asc&limit=${pageSize}&offset=${offset}`,
   {
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -1079,6 +1202,13 @@ element.addEventListener("click", () => {
 
     document.getElementById("search")
       .addEventListener("input", renderCards);
+    document.getElementById("lv-effect-search")
+      .addEventListener("input", renderCards);
+    document.getElementById("lv-more-cards").addEventListener("click", () => {
+      const start = Math.min(lvCardLimit, lvFilteredCards.length);
+      lvCardLimit += 100;
+      lvAppendCards(start);
+    });
     
 document.getElementById("cost-filter").addEventListener("change", renderCards);
 document.getElementById("unit-filter")
@@ -1336,7 +1466,16 @@ function updateQuantity() {
 
 updateQuantity();
 
-modal.append(close, title, image, info, quantity);
+  const effect = document.createElement("div");
+  effect.className = "lv-effect-detail";
+  const effectTitle = document.createElement("strong");
+  effectTitle.textContent = "効果テキスト";
+  const effectBody = document.createElement("div");
+  effectBody.textContent = lvEffectText(card) ||
+    (card.effect_text == null ? "効果テキスト未取得" : "効果テキストなし");
+  effect.append(effectTitle, effectBody);
+
+modal.append(close, title, image, info, effect, quantity);
   document.body.append(modal);
 }
 const decklogExportButton = document.createElement("button");
