@@ -2,7 +2,8 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
+import unicodedata
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -131,12 +132,86 @@ def fetch_list(**params):
         raise RuntimeError("カード一覧の件数またはIDが一致しません")
     return cards
 
+def lv_product_name(value):
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(value or ""))).casefold()
+
+def lv_product_date(product):
+    raw = unicodedata.normalize("NFKC", str(product.get("release_date") or ""))
+    raw = re.sub(r"\s+", "", raw)
+    m = re.fullmatch(r"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日(?:\(([月火水木金土日])(?:曜日)?\))?", raw)
+    if not m:
+        return None
+    year, month, day, weekday = m.groups()
+    try:
+        post = date.fromisoformat(str(product.get("post_date") or "")[:10])
+    except ValueError:
+        post = None
+    years = [int(year)] if year else ([post.year, post.year + 1] if post else [])
+    matches = []
+    for y in years:
+        try:
+            candidate = date(y, int(month), int(day))
+        except ValueError:
+            continue
+        if weekday and "月火水木金土日"[candidate.weekday()] != weekday:
+            continue
+        if not year and post and candidate < post:
+            continue
+        matches.append(candidate.isoformat())
+    return matches[0] if len(matches) == 1 else None
+
+def lv_product_lookup(products):
+    result = {}
+    for product in products:
+        key = lv_product_name(product.get("name"))
+        value = lv_product_date(product)
+        if key and value:
+            result.setdefault(key, set()).add(value)
+    return {key: next(iter(values)) for key, values in result.items() if len(values) == 1}
+
+def lv_product_match(name, dates):
+    key = lv_product_name(name)
+    if key in dates:
+        return dates[key]
+    # 公式カード一覧と商品ページで接頭辞「ラブライブ！」の有無が異なる場合。
+    alias = key.replace("ラブライブ!", "", 1)
+    match = [value for k, value in dates.items()
+             if k.replace("ラブライブ!", "", 1) == alias]
+    return match[0] if len(match) == 1 else None
+
+def lv_fetch_product_dates():
+    products = []
+    page = 1
+    while True:
+        _, data = json_request(API + "products?" + urlencode({"page": page, "per_page": 50}))
+        products.extend(data["items"])
+        if page >= int(data["total_pages"]):
+            break
+        page += 1
+    return lv_product_lookup(products)
+
+
+def lv_source_colors(sample, row, dates):
+    code = as_text(sample.get("expansion"))
+    name = as_text(sample.get("expansion_name"))
+    old_colors = row.get("colors")
+    old = old_colors.get("source_product", {}) if isinstance(old_colors, dict) else {}
+    if not isinstance(old, dict):
+        old = {}
+    if not code and old.get("code"):
+        return {"raw": sample.get("color"), "source_product": old}
+    result = {"code": code, "name": name, "release_date": lv_product_match(name, dates)}
+    if not result["release_date"] and old.get("code") == code and old.get("name") == name:
+        result["release_date"] = old.get("release_date")
+    return {"raw": sample.get("color"), "source_product": result}
+
+
 def read_cache(headers):
     cache = {}
     offset = 0
     while True:
         query = urlencode({
-            "select": "card_number,card_type,blade_hearts,score",
+            "select": "card_number,card_type,blade_hearts,score,colors",
             "order": "card_number",
             "limit": 1000,
             "offset": offset,
@@ -226,6 +301,12 @@ def main():
         raise RuntimeError("公式取得件数が既存データより大幅に少ないため中止")
 
     print("TOTAL CARDS FETCHED:", len(all_cards), flush=True)
+    try:
+        product_dates = lv_fetch_product_dates()
+        print("PRODUCT DATES:", len(product_dates), flush=True)
+    except (HTTPError, URLError, TimeoutError, ConnectionError, KeyError, TypeError, ValueError) as error:
+        print("PRODUCT DATES UNAVAILABLE:", type(error).__name__, flush=True)
+        product_dates = {}
     unit_map = {}
     for title, name in UNITS:
         unit_map[name] = {c["id"] for c in fetch_list(work_title=title, unit_name=name)}
@@ -265,6 +346,7 @@ def main():
         if sample["card_kind"] == "ライブ" and row.get("score") is not None:
             if converted["score"] != row["score"]:
                 raise RuntimeError("既存スコアが変化しました: " + number)
+        converted["colors"] = lv_source_colors(sample, row, product_dates)
         converted_cards.append(converted)
 
     if len(converted_cards) != len(all_cards):
@@ -276,6 +358,8 @@ def main():
     print("LIVE ICONS:", sum(c["blade_hearts"].get("verified") is True for c in lives), "/", len(lives), flush=True)
     print("MEMBER ICONS:", sum(c["blade_hearts"].get("verified") is True for c in members), "/", len(members), flush=True)
     print("DETAIL ATTEMPTS:", len(details), flush=True)
+    print("PRODUCT NAMES:", sum(bool(c["colors"]["source_product"].get("name")) for c in converted_cards), "/", len(converted_cards), flush=True)
+    print("PRODUCT RELEASE DATES:", sum(bool(c["colors"]["source_product"].get("release_date")) for c in converted_cards), "/", len(converted_cards), flush=True)
 
     if os.environ.get("LOVECA_DRY_RUN") == "1":
         print("DRY RUN: Supabaseには書き込みません", flush=True)
