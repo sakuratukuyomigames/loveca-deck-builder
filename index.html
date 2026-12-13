@@ -126,6 +126,14 @@
 
 <section id="deck-section">
   <h2>現在のデッキ（0枚）</h2>
+  <div id="lv-deck-summary"></div>
+  <div class="lv-deck-actions">
+    <button type="button" id="lv-deck-image">デッキ画像</button>
+    <button type="button" id="lv-deck-stats-toggle" aria-expanded="false" aria-controls="deck-stats">ブレハ集計 ▾</button>
+    <button type="button" id="lv-deck-more-toggle" aria-expanded="false" aria-controls="lv-deck-more" hidden>その他 ▾</button>
+  </div>
+  <div id="deck-stats" hidden></div>
+  <div id="lv-deck-more" hidden></div>
   <div id="deck-list"></div>
 </section>
 </div>
@@ -328,15 +336,81 @@
   @media (max-width: 360px) {
     .lv-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  #lv-deck-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
+    margin-bottom: 8px;
+    background: #fff;
+    border-radius: 10px;
+  }
+  .lv-deck-count {
+    min-width: 0;
+    text-align: center;
+    border-right: 1px solid #e5e7eb;
+    line-height: 1.35;
+  }
+  .lv-deck-count:last-child { border-right: 0; }
+  .lv-deck-count span { display: block; font-size: 11px; color: #555; }
+  .lv-deck-count strong { display: block; font-size: 16px; }
+  .lv-deck-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .lv-deck-actions button {
+    min-height: 38px;
+    min-width: 0;
+    padding: 5px;
+    border: 1px solid #d6d9e0;
+    border-radius: 8px;
+    color: #222;
+    background: #fff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .lv-deck-actions button[aria-expanded="true"] {
+    border-color: #ec4899;
+    color: #a82064;
+    background: #fff3f9;
+  }
+  #deck-stats[hidden],
+  #lv-deck-more[hidden],
+  #lv-deck-more-toggle[hidden] {
+    display: none !important;
+  }
   #deck-stats {
-    margin: 10px 0;
+    margin: 8px 0;
     padding: 10px 12px;
     background: #fff;
     border-radius: 10px;
-    line-height: 1.65;
     font-size: 13px;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .lv-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin: 6px 0;
+  }
+  .lv-stat-cell {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 5px 2px;
+    border-radius: 6px;
+    background: #f5f6fa;
+    font-size: 11px;
+  }
+  .lv-stat-cell strong { font-size: 17px; }
+  .lv-stat-unknown { color: #a16207; margin-top: 6px; }
+  #lv-deck-more .lv-extra { margin: 6px 0; }
+  @media (max-width: 360px) {
+    .lv-deck-actions button { font-size: 12px; }
   }
   .lv-card-icon-details { white-space: pre-wrap; line-height: 1.45; }
 </style>
@@ -514,16 +588,38 @@ function renderDeckStats() {
   if (!stats) {
     stats = document.createElement("div");
     stats.id = "deck-stats";
+    stats.hidden = true;
     document.getElementById("deck-list").before(stats);
   }
-  const colors = lvBladeHeartKeys.slice(0, 8);
-  const special = lvBladeHeartKeys.slice(8);
-  const format = keys => keys
-    .map(key => (lvBladeHeartLabels[key] || key) + " " + counts[key])
-    .join(" / ");
-  stats.textContent = "ブレードハート合計\n" +
-    format(colors) + "\n" + format(special) +
-    (unknown ? "\n未確認カード：" + unknown + "枚" : "");
+  stats.replaceChildren();
+  const heading = document.createElement("strong");
+  heading.textContent = "ブレードハート合計";
+  stats.append(heading);
+  const grid = document.createElement("div");
+  grid.className = "lv-stat-grid";
+  const colorStyles = {
+    "赤":"#c62828", "黄":"#9a7100", "緑":"#207343",
+    "青":"#2056bc", "紫":"#7c3ab2", "桃":"#b52972",
+    "橙":"#b45309", "無":"#51565d"
+  };
+  for (const key of lvBladeHeartKeys) {
+    const cell = document.createElement("div");
+    cell.className = "lv-stat-cell";
+    const label = document.createElement("span");
+    label.textContent = lvBladeHeartLabels[key] || key;
+    const value = document.createElement("strong");
+    value.textContent = counts[key];
+    if (colorStyles[key]) value.style.color = colorStyles[key];
+    cell.append(label, value);
+    grid.append(cell);
+  }
+  stats.append(grid);
+  if (unknown) {
+    const warning = document.createElement("div");
+    warning.className = "lv-stat-unknown";
+    warning.textContent = "未確認カード：" + unknown + "枚";
+    stats.append(warning);
+  }
 }
 function renderDeck() {
   lvRefreshCurrentDeck();
@@ -546,7 +642,7 @@ title.textContent =
   `メインデッキ（${memberCount + liveCount}/60枚）`;
 
 title.style.cssText =
-  "font-size:18px;line-height:1.5;margin:16px 0 10px;white-space:normal;";
+  "font-size:17px;line-height:1.4;margin:10px 0 6px;white-space:normal;";
 
 let summary = document.getElementById("lv-deck-summary");
 
@@ -556,20 +652,14 @@ if (!summary) {
   title.after(summary);
 }
 
-summary.style.cssText =
-  "background:white;border-radius:12px;padding:14px;margin-bottom:12px;";
-
 summary.innerHTML = [
   ["メンバー", memberCount, 48],
   ["ライブ", liveCount, 12],
   ["エネルギー", energyCount, 12]
 ].map(([label, count, max]) => `
-  <div style="display:flex;align-items:center;gap:10px;margin:8px 0;font-size:14px;">
-    <span style="width:85px;">${label}</span>
-    <div style="flex:1;height:8px;background:#eee;border-radius:8px;overflow:hidden;">
-      <div style="height:100%;width:${Math.min(count / max * 100, 100)}%;background:${count > max ? "#dc2626" : count === max ? "#ec4899" : "#e5a23b"};border-radius:8px;"></div>
-    </div>
-    <span style="width:50px;text-align:right;">${count}/${max}</span>
+  <div class="lv-deck-count">
+    <span>${label}</span>
+    <strong style="color:${count > max ? "#b91c1c" : count === max ? "#a82064" : "#555"}">${count}/${max}</strong>
   </div>
 `).join("");
 renderDeckStats();
@@ -614,7 +704,7 @@ for (const { card, count } of sortedEntries) {
       `${currentType}（${amount}枚）`;
 
     heading.style.cssText =
-      "border-bottom:2px solid #ec4899;padding:8px 0;margin-top:20px;";
+      "border-bottom:2px solid #ec4899;padding:5px 0;margin:8px 0 0;font-size:16px;";
 
     list.append(heading);
     previousType = currentType;
@@ -649,9 +739,25 @@ list.append(item);
 
   }
 }
-const imageButton = document.createElement("button");
-imageButton.textContent = "デッキ画像表示";
-document.getElementById("deck-list").before(imageButton);
+const imageButton = document.getElementById("lv-deck-image");
+const lvDeckPanels = [
+  ["lv-deck-stats-toggle", "deck-stats", "ブレハ集計"],
+  ["lv-deck-more-toggle", "lv-deck-more", "その他"]
+];
+for (const [buttonId, panelId, label] of lvDeckPanels) {
+  const button = document.getElementById(buttonId);
+  button.addEventListener("click", () => {
+    const panel = document.getElementById(panelId);
+    const opening = panel.hidden;
+    for (const [otherButtonId, otherPanelId, otherLabel] of lvDeckPanels) {
+      const isOpen = opening && otherPanelId === panelId;
+      const otherButton = document.getElementById(otherButtonId);
+      document.getElementById(otherPanelId).hidden = !isOpen;
+      otherButton.setAttribute("aria-expanded", String(isOpen));
+      otherButton.textContent = otherLabel + (isOpen ? " ▴" : " ▾");
+    }
+  });
+}
 
 imageButton.addEventListener("click", () => {
   if (!deck.length) {
@@ -1731,7 +1837,11 @@ const validDecks = obj =>
   anchor.after(panel);
 
   const el = id => document.getElementById("lc-" + id);
-  const say = s => { el("status").textContent = s; };
+  const say = s => {
+    const status = el("status");
+    status.textContent = s;
+    status.hidden = /^クラウド：\d+件$/.test(s);
+  };
   let uid = null;
 let rows = [];
 
@@ -1827,7 +1937,10 @@ window.lovecaSetCloudDeckRepresentative = async (index, cardNumber) => {
   };
 
   const run = async fn => {
-    const buttons = panel.querySelectorAll("button");
+    const buttons = [...new Set([
+      ...panel.querySelectorAll("button"),
+      ...document.querySelectorAll("#lv-deck-more #lv-backup button")
+    ])];
     buttons.forEach(b => b.disabled = true);
     try {
       const data = check(await client.auth.getUser());
@@ -2223,6 +2336,7 @@ const entries = Object.entries(saved).map(([name, cards]) => {
 
     localBar.id = "loveca-local-tools";
 
+    nameWrap.classList.add("lv-deck-name-wrap");
     manager.append(header, nameWrap, localBar, panel);
 
     const localHeading = document.createElement("strong");
@@ -2287,7 +2401,10 @@ const entries = Object.entries(saved).map(([name, cards]) => {
       "lv-decklog", "DECK LOG連携"
     );
 
-    page.insertBefore(logBox, section);
+    const morePanel = byId("lv-deck-more");
+    const moreToggle = byId("lv-deck-more-toggle");
+    morePanel.append(logBox);
+    moreToggle.hidden = false;
 
     if (logCode) logBox.append(logCode.parentElement);
     if (exportButton) logBox.append(exportButton);
@@ -2300,6 +2417,7 @@ const entries = Object.entries(saved).map(([name, cards]) => {
     backupBox.append(migrate);
 
     if (testButton) backupBox.append(testButton);
+    morePanel.append(backupBox);
 
     let lastMode;
 
@@ -2318,10 +2436,8 @@ const entries = Object.entries(saved).map(([name, cards]) => {
 
       if (loggedIn) {
         cloudSaveButton.after(newButton);
-        panel.append(backupBox);
       } else {
         localSave.after(newButton);
-        page.insertBefore(backupBox, section);
       }
     }
 
@@ -2331,22 +2447,26 @@ const entries = Object.entries(saved).map(([name, cards]) => {
       #loveca-management {
         background: white;
         border-radius: 12px;
-        padding: 14px;
-        margin: 12px 0;
+        padding: 10px;
+        margin: 8px 0;
       }
+
+      .lv-deck-name-wrap { margin: 6px 0 !important; }
+      #loveca-management #deck-name { padding: 10px; }
 
       .lv-manage-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 12px;
+        margin-bottom: 6px;
+        font-size: 13px;
       }
 
       .lv-mode {
         font-size: 12px;
         background: #fce7f3;
         color: #be185d;
-        padding: 6px 10px;
+        padding: 4px 8px;
         border-radius: 20px;
         font-weight: bold;
       }
@@ -2356,7 +2476,7 @@ const entries = Object.entries(saved).map(([name, cards]) => {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
-        margin: 8px 0 !important;
+        margin: 6px 0 0 !important;
         padding: 0 !important;
         background: transparent !important;
       }
@@ -2380,8 +2500,8 @@ const entries = Object.entries(saved).map(([name, cards]) => {
       #loveca-management button,
       #loveca-management select,
       .lv-extra button {
-        min-height: 44px;
-        padding: 8px;
+        min-height: 40px;
+        padding: 7px;
         font-size: 14px;
         border-radius: 10px;
         white-space: normal;
@@ -2405,9 +2525,10 @@ const entries = Object.entries(saved).map(([name, cards]) => {
       }
 
       #lc-status {
-        font-size: 14px;
+        font-size: 12px;
         margin: 0;
       }
+      #lc-status[hidden] { display: none !important; }
 
       .lv-extra {
         background: white;
