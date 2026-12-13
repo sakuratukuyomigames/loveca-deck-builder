@@ -116,13 +116,7 @@
   <button id="duplicate-deck">デッキを複製</button>
   </div>
  
-<div style="margin:12px 0;">
-  <input id="decklog-code" type="text"
-    placeholder="DECK LOGコードを入力">
-  <button id="import-decklog" disabled>
-    デッキを取り込む
-  </button>
-</div>
+
 
 <section id="deck-section">
   <h2>現在のデッキ（0枚）</h2>
@@ -2115,84 +2109,300 @@ updateQuantity();
 modal.append(close, title, image, info, effect, quantity);
   document.body.append(modal);
 }
+const LV_DECKLOG_URL = "https://decklog.bushiroad.com/create?c=11";
+
+function lvDecklogRecipe(cards) {
+  const kinds = ["メンバー", "ライブ", "エネルギー"];
+  const totals = Object.fromEntries(kinds.map(k => [k, 0]));
+  const grouped = new Map();
+  let invalid = 0;
+  for (const card of cards) {
+    const number = String(card?.card_number || "").trim();
+    const kind = card?.card_type;
+    if (!number || !kinds.includes(kind)) {
+      invalid++;
+      continue;
+    }
+    totals[kind]++;
+    const key = JSON.stringify([kind, number]);
+    const row = grouped.get(key) || { key, number, kind, name: String(card.name || number), count: 0 };
+    row.count++;
+    grouped.set(key, row);
+  }
+  const rows = [...grouped.values()].sort((a,b) =>
+    kinds.indexOf(a.kind) - kinds.indexOf(b.kind) ||
+    a.number.localeCompare(b.number, "ja", { numeric: true }));
+  const differences = kinds.flatMap((k, i) => {
+    const delta = totals[k] - [48,12,12][i];
+    return delta === 0 ? [] : [k + Math.abs(delta) + "枚" + (delta > 0 ? "超過" : "不足")];
+  });
+  if (invalid) differences.push("カード情報不明 " + invalid + "枚");
+  return {
+    kinds, totals, rows, complete: differences.length === 0,
+    differences,
+    fingerprint: JSON.stringify(rows.map(r => [r.kind, r.number, r.count]).sort((a,b) =>
+      a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))
+  };
+}
+
+function lvDecklogCode(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^[a-z0-9]{4,12}$/i.test(raw)) return raw.toUpperCase();
+  try {
+    const url = new URL(raw);
+    if (url.origin !== "https://decklog.bushiroad.com") return "";
+    const match = url.pathname.match(/^\/view\/([a-z0-9]{4,12})\/?$/i);
+    return match ? match[1].toUpperCase() : "";
+  } catch (_) { return ""; }
+}
+
 const decklogExportButton = document.createElement("button");
-
-decklogExportButton.textContent =
-  "DECK LOGへ出力（公式コード発行）";
-
+decklogExportButton.id = "lv-decklog-export";
+decklogExportButton.type = "button";
+decklogExportButton.textContent = "DECK LOGへ出力準備";
 decklogExportButton.style.cssText =
-  "width:100%;padding:12px;margin:12px 0;background:#ec4899;color:white;border:0;border-radius:10px;font-size:16px;font-weight:bold;";
+  "width:100%;padding:12px;margin:8px 0 0;background:#ec4899;color:white;border:0;border-radius:10px;font-size:16px;font-weight:bold;";
+document.getElementById("deck-section").before(decklogExportButton);
 
-document.getElementById("deck-section")
-  .before(decklogExportButton);
+const lvDecklogProgress = new Map();
 
 decklogExportButton.onclick = () => {
-  try {
-    const types = {
-      "メンバー": "M",
-      "ライブ": "L",
-      "エネルギー": "E"
-    };
-
-    const totals = { M: 0, L: 0, E: 0 };
-    const grouped = new Map();
-
-    for (const card of deck) {
-      const number = String(
-        card.card_number || ""
-      ).trim();
-
-      const kind = types[card.card_type];
-
-      if (!number || !kind) {
-        throw new Error("カード情報が不正です");
-      }
-
-      totals[kind]++;
-
-      const key = JSON.stringify([number, kind]);
-      const row = grouped.get(key) || [number, 0, kind];
-
-      row[1]++;
-      grouped.set(key, row);
-    }
-
-    if (
-      totals.M !== 48 ||
-      totals.L !== 12 ||
-      totals.E !== 12
-    ) {
-      throw new Error(
-        "メンバー48枚・ライブ12枚・エネルギー12枚にしてください"
-      );
-    }
-
-    const cards = [...grouped.values()];
-
-    cards.sort((a, b) =>
-      Number(a[2] === "E") -
-      Number(b[2] === "E")
-    );
-
-    const payload = {
-      v: 1,
-      title: deckNameInput.value.trim() || "デッキ",
-      cards: cards
-    };
-
-    const url = new URL(
-      "https://decklog.bushiroad.com/create?c=11"
-    );
-
-    url.hash =
-      "loveca-deck=" +
-      encodeURIComponent(JSON.stringify(payload));
-
-    window.location.assign(url.toString());
-
-  } catch (error) {
-    alert(error.message);
+  if (document.getElementById("lv-decklog-overlay")) return;
+  const recipe = lvDecklogRecipe(deck);
+  if (!recipe.rows.length) return alert("カードをデッキに追加してください");
+  const scope = window.lovecaDecklogScope?.() || "guest";
+  const storageKey = "loveca-decklog-codes-v1:" + scope;
+  const progressKey = JSON.stringify([scope, recipe.fingerprint]);
+  const completed = lvDecklogProgress.get(progressKey) || new Set();
+  lvDecklogProgress.set(progressKey, completed);
+  // 発行済みコードは構成が完全一致する場合のみ表示する。カードや保存データは変更しない。
+  function readCodes() {
+    try {
+      const result = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      return Array.isArray(result) ? result.filter(x => x && typeof x.fingerprint === "string" && lvDecklogCode(x.code)) : [];
+    } catch (_) { return []; }
   }
+  function writeCode(code) {
+    const all = readCodes().filter(r => r.fingerprint !== recipe.fingerprint);
+    if (code) all.unshift({fingerprint: recipe.fingerprint, code});
+    localStorage.setItem(storageKey, JSON.stringify(all.slice(0, 100)));
+  }
+  const make = (tag, cls, content) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (content != null) el.textContent = content;
+    return el;
+  };
+  const button = (text, action, cls = "") => {
+    const el = make("button", cls, text);
+    el.type = "button";
+    el.onclick = action;
+    return el;
+  };
+  const overlay = make("section", "lv-dl-overlay");
+  overlay.id = "lv-decklog-overlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "lv-dl-title");
+  const oldOverflow = document.body.style.overflow;
+  const previousFocus = document.activeElement;
+  const close = () => {
+    window.removeEventListener("loveca-decklog-account-change", close);
+    document.removeEventListener("keydown", onKey);
+    document.body.style.overflow = oldOverflow;
+    overlay.remove();
+    previousFocus?.focus?.();
+  };
+  const onKey = e => { if (e.key === "Escape") close(); };
+  const heading = make("header", "lv-dl-top");
+  const title = make("h2", "", "DECK LOG連携");
+  title.id = "lv-dl-title";
+  const closeBtn = button("閉じる", close);
+  heading.append(title, closeBtn);
+  const main = make("div", "lv-dl-main");
+  const deckName = deckNameInput.value.trim() || "名称未設定デッキ";
+  main.append(make("h3", "lv-dl-deckname", deckName));
+  const result = make("div", "lv-dl-status " + (recipe.complete ? "lv-dl-ok" : "lv-dl-warn"),
+    recipe.kinds.map((k,i) => k + " " + recipe.totals[k] + "/" + [48,12,12][i]).join("  /  "));
+  main.append(result);
+  if (!recipe.complete) main.append(make("p", "lv-dl-note", "未完成：" + recipe.differences.join("・")));
+  main.append(make("p", "lv-dl-note", "カード番号と枚数を確認しながら公式サイトへ入力してください。自動入力・コードの自動発行は行いません。"));
+  const actions = make("div", "lv-dl-actions");
+  const feedback = make("p", "lv-dl-feedback", "");
+  feedback.setAttribute("role", "status");
+  const manual = make("textarea", "lv-dl-fallback");
+  manual.readOnly = true;
+  manual.hidden = true;
+  manual.setAttribute("aria-label", "コピーするテキスト");
+  async function copy(text, success) {
+    manual.hidden = true;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        manual.value = text;
+        manual.hidden = false;
+        manual.select();
+        if (!document.execCommand("copy")) throw new Error("copy");
+        manual.hidden = true;
+      }
+      feedback.textContent = success;
+    } catch (_) {
+      manual.value = text;
+      manual.hidden = false;
+      manual.focus();
+      manual.select();
+      feedback.textContent = "コピーできない場合は、表示したテキストを長押ししてコピーしてください。";
+    }
+  }
+  const recipeText = [
+    deckName,
+    ...recipe.kinds.flatMap(k => [
+      "", "【" + k + " " + recipe.totals[k] + "枚】",
+      ...recipe.rows.filter(r => r.kind === k).map(r => r.number + " ×" + r.count + "  " + r.name)
+    ])
+  ].join("\n");
+  actions.append(button("レシピをコピー", () => copy(recipeText, "レシピをコピーしました")));
+  if (recipe.complete) {
+    const official = make("a", "lv-dl-primary", "DECK LOGを開く");
+    official.href = LV_DECKLOG_URL;
+    official.target = "_blank";
+    official.rel = "noopener noreferrer";
+    actions.append(official);
+  } else {
+    const disabled = button("枚数確定後に公式を開く", () => {});
+    disabled.disabled = true;
+    actions.append(disabled);
+  }
+  main.append(actions, feedback, manual);
+  const progress = make("div", "lv-dl-progress");
+  const progressText = make("strong");
+  const reset = button("入力済みをリセット", () => {
+    completed.clear();
+    main.querySelectorAll(".lv-dl-row input").forEach(el => { el.checked = false; });
+    updateProgress();
+  });
+  progress.append(progressText, reset);
+  function updateProgress() {
+    const sum = recipe.rows.filter(r => completed.has(r.key)).reduce((n,r)=>n+r.count,0);
+    progressText.textContent = "入力済み " + sum + "/" + recipe.rows.reduce((n,r)=>n+r.count,0) + "枚";
+  }
+  main.append(progress);
+  for (const kind of recipe.kinds) {
+    const rows = recipe.rows.filter(r => r.kind === kind);
+    if (!rows.length) continue;
+    const block = make("div", "lv-dl-block");
+    block.append(make("h4", "", kind + "（" + recipe.totals[kind] + "枚）"));
+    for (const row of rows) {
+      const line = make("div", "lv-dl-row");
+      const info = make("div", "lv-dl-info");
+      info.append(make("strong", "", row.name), make("span", "", row.number));
+      const checkLabel = make("label", "lv-dl-check");
+      const checkbox = make("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = completed.has(row.key);
+      checkbox.setAttribute("aria-label", row.number + " " + row.count + "枚入力済み");
+      checkbox.onchange = () => {
+        if (checkbox.checked) completed.add(row.key);
+        else completed.delete(row.key);
+        updateProgress();
+      };
+      checkLabel.append(checkbox, make("span", "", "入力済"));
+      const copyBtn = button("番号コピー", async () => {
+        await copy(row.number, row.number + " をコピーしました");
+        // 画面下部からでも結果がわかるよう、押したボタンにも表示する。
+        if (manual.hidden) {
+          copyBtn.textContent = "コピー済";
+          setTimeout(() => { copyBtn.textContent = "番号コピー"; }, 1600);
+        } else manual.scrollIntoView({block:"center"});
+      });
+      line.append(info, make("strong", "lv-dl-count", "×" + row.count), copyBtn, checkLabel);
+      block.append(line);
+    }
+    main.append(block);
+  }
+  updateProgress();
+  if (recipe.complete) {
+    const card = make("div", "lv-dl-block lv-dl-code");
+    card.append(make("h4", "", "発行済みデッキコード"));
+    card.append(make("p", "lv-dl-note", "公式サイトで発行されたコードを入力してください。この端末の同じデッキ構成にだけ保存され、クラウドとは同期しません。コードの内容は自動照合しません。"));
+    const input = make("input");
+    input.type = "text";
+    input.placeholder = "コードまたは公式デッキURL";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "発行済みデッキコード");
+    input.value = readCodes().find(r => r.fingerprint === recipe.fingerprint)?.code || "";
+    const stored = make("p", "lv-dl-note");
+    const codeActions = make("div", "lv-dl-actions");
+    const codeLink = make("a", "lv-dl-primary", "公式デッキを見る");
+    codeLink.target = "_blank";
+    codeLink.rel = "noopener noreferrer";
+    const copyCode = button("コードをコピー", () => {
+      const code = lvDecklogCode(input.value);
+      if (code) copy(code, "デッキコードをコピーしました");
+    });
+    function refreshCode() {
+      const code = lvDecklogCode(input.value);
+      codeLink.hidden = !code;
+      copyCode.disabled = !code;
+      if (code) codeLink.href = "https://decklog.bushiroad.com/view/" + code;
+      else codeLink.removeAttribute("href");
+    }
+    input.addEventListener("input", () => { stored.textContent = "未保存の変更"; refreshCode(); });
+    codeActions.append(button("コードを保存", () => {
+      const code = lvDecklogCode(input.value);
+      if (!code) { stored.textContent = "有効な形式のコードか公式URLを入力してください。"; return; }
+      try { writeCode(code); input.value = code; stored.textContent = "この端末に保存しました。"; refreshCode(); }
+      catch (_) { stored.textContent = "この端末に保存できませんでした。"; }
+    }), button("コードを削除", () => {
+      try { writeCode(""); input.value = ""; stored.textContent = "保存コードを削除しました。"; refreshCode(); }
+      catch (_) { stored.textContent = "削除できませんでした。"; }
+    }), copyCode, codeLink);
+    card.append(input, codeActions, stored);
+    refreshCode();
+    if (input.value) stored.textContent = "保存済みのコード";
+    main.append(card);
+  }
+  const style = make("style");
+  style.textContent = `
+    .lv-dl-overlay { position:fixed; inset:0; z-index:100002; overflow:auto; background:#f5f6fa; color:#222; padding:0 12px calc(20px + env(safe-area-inset-bottom)); box-sizing:border-box; }
+    .lv-dl-top {position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;background:#f5f6fa;color:#222;text-align:left;}
+    .lv-dl-top h2 {font-size:20px;margin:0;}
+    .lv-dl-main {max-width:680px;margin:auto;}
+    .lv-dl-deckname {margin:6px 0 10px;overflow-wrap:anywhere;}
+    .lv-dl-status {border-radius:10px;padding:10px;font-size:13px;font-weight:bold;}
+    .lv-dl-ok {background:#e8f4ec;color:#25683c;}
+    .lv-dl-warn {background:#fff1d9;color:#94600d;}
+    .lv-dl-note,.lv-dl-feedback {font-size:13px;line-height:1.5;color:#555;overflow-wrap:anywhere;}
+    .lv-dl-feedback:empty {display:none;}
+    .lv-dl-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0;}
+    .lv-dl-overlay button,.lv-dl-primary {font:inherit;font-size:13px;min-height:44px;padding:6px 8px;border:1px solid #d6d9e0;border-radius:9px;background:white;color:#222;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;white-space:normal;cursor:pointer;}
+    .lv-dl-overlay button:disabled {opacity:.55;cursor:default;}
+    .lv-dl-primary {background:#ec4899;color:white;border-color:#ec4899;font-weight:bold;}
+    .lv-dl-primary[hidden],.lv-dl-fallback[hidden] {display:none!important;}
+    .lv-dl-progress {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 0 6px;font-size:14px;}
+    .lv-dl-block {background:white;border-radius:12px;padding:10px;margin:10px 0;}
+    .lv-dl-block h4 {margin:2px 0 8px;font-size:15px;color:#a82064;}
+    .lv-dl-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:5px 7px;padding:8px 0;border-bottom:1px solid #e7e7ea;}
+    .lv-dl-row:last-child {border-bottom:0;}
+    .lv-dl-info {min-width:0;grid-column:1 / 2;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;}
+    .lv-dl-info strong {font-size:13px;}
+    .lv-dl-info span {font-size:12px;color:#555;}
+    .lv-dl-count {font-size:16px;}
+    .lv-dl-check {grid-column:4;display:flex;align-items:center;justify-content:center;gap:3px;font-size:12px;min-height:31px;}
+    .lv-dl-check input {width:18px;height:18px;margin:0;accent-color:#ec4899;}
+    .lv-dl-row button {grid-column:3;grid-row:1;min-height:34px;font-size:12px;}
+    .lv-dl-code input,.lv-dl-fallback {width:100%;box-sizing:border-box;padding:9px;font-size:16px;border:1px solid #d6d9e0;border-radius:8px;}
+    .lv-dl-fallback {min-height:100px;}
+    @media(min-width:540px){.lv-dl-row{grid-template-columns:minmax(0,1fr) auto auto auto}.lv-dl-check{grid-column:4}.lv-dl-row button{grid-column:3;grid-row:1}}
+  `;
+  overlay.append(style, heading, main);
+  document.body.append(overlay);
+  document.body.style.overflow = "hidden";
+  window.addEventListener("loveca-decklog-account-change", close);
+  document.addEventListener("keydown", onKey);
+  closeBtn.focus();
 };
 (() => {
   const btn = document.createElement("button");
@@ -2620,6 +2830,7 @@ const validDecks = obj =>
   };
   let uid = null;
 let rows = [];
+window.lovecaDecklogScope = () => uid || "guest";
 
 window.lovecaGetCloudDeckCards = index => {
   if (!uid || panel.hidden) return null;
@@ -2686,6 +2897,7 @@ window.lovecaSetCloudDeckRepresentative = async (index, cardNumber) => {
   client.auth.onAuthStateChange((event, session) => {
     const next = session?.user?.id || null;
     if (uid !== next) {
+      window.dispatchEvent(new Event("loveca-decklog-account-change"));
       clear();
       say("クラウド一覧を更新してください。");
     }
@@ -3071,7 +3283,6 @@ const entries = Object.entries(saved).map(([name, cards]) => {
     const localRemove = byId("delete-named-deck");
     const section = byId("deck-section");
     const backup = byId("loveca-backup-tools");
-    const logCode = byId("decklog-code");
 
     if (!page || !nameInput || !localSave ||
         !newButton || !localSelect || !localDuplicate ||
@@ -3182,7 +3393,6 @@ const entries = Object.entries(saved).map(([name, cards]) => {
     morePanel.append(logBox);
     moreToggle.hidden = false;
 
-    if (logCode) logBox.append(logCode.parentElement);
     if (exportButton) logBox.append(exportButton);
 
     const backupBox = disclosure(
