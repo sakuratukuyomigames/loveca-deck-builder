@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "ラブカ デッキビルダー",
+  "short_name": "ラブカ デッキビルダー",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#f5f6fa",
+  "theme_color": "#ec4899",
+  "icons": [
+    {
+      "src": "/icons/loveca-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/loveca-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/loveca-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
