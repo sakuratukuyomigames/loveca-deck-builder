@@ -406,7 +406,6 @@
         <option value="ALL">ALLハート</option>
         <option value="ドロー">ドロー</option>
         <option value="スコア">加点音符</option>
-        <option value="全ブレード">全ブレード</option>
         <option value="none">ブレードハートなし</option>
       </select>
   </div>
@@ -823,7 +822,7 @@ const count = deck.filter(
 }
 const lvBladeHeartKeys = [
   "赤", "黄", "緑", "青", "紫", "桃", "橙", "無",
-  "ALL", "ドロー", "スコア", "全ブレード"
+  "ALL", "ドロー", "スコア"
 ];
 const lvBladeHeartLabels = {
   "無": "無色",
@@ -836,7 +835,8 @@ function lvReadBladeHearts(card) {
   for (const field of [card.blade_hearts?.raw, card.blade_hearts?.extra]) {
     const value = String(field ?? "").normalize("NFKC");
     for (const match of value.matchAll(/(\[全ブレード\]|ALL|[赤黄緑青紫桃橙無]|ドロー|スコア)\s*\+?(\d*)/g)) {
-      const key = match[1] === "[全ブレード]" ? "全ブレード" : match[1];
+      // 公式データの [全ブレード] は実カード上の ALL と同じアイコン。
+      const key = match[1] === "[全ブレード]" ? "ALL" : match[1];
       counts[key] += match[2] === "" ? 1 : Number(match[2]);
     }
   }
