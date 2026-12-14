@@ -66,8 +66,7 @@ export async function onRequest({request}) {
     upstream = await fetch(source.href, {
       method:"GET",
       redirect:"manual",
-      signal:controller.signal,
-      headers:{"Accept":"image/png,image/jpeg,image/webp,image/gif"}
+      signal:controller.signal
     });
 
     if (upstream.status !== 200) {
