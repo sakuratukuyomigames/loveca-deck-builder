@@ -20,6 +20,137 @@
       font-size: 22px;
       font-weight: bold;
     }
+    #lv-site-header {
+      position: relative;
+      z-index: 1010;
+      padding: 12px 16px;
+      background: #ec4899;
+      color: #fff;
+    }
+    .lv-header-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+    }
+    .lv-site-title {
+      margin: 0;
+      font-size: clamp(15px, 4.5vw, 22px);
+      font-weight: 800;
+      line-height: 1.35;
+      min-width: 0;
+    }
+    #loveca-auth {
+      position: relative;
+      flex: 0 0 auto;
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
+    }
+    #la-title {
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid #ffffffa0;
+      border-radius: 10px;
+      background: #ffffff24;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      list-style: none;
+      cursor: pointer;
+    }
+    #la-title::-webkit-details-marker { display: none; }
+    #la-title[data-signed-in="true"]::before {
+      content: "";
+      flex: 0 0 7px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    #loveca-auth[open] #la-title { background: #fff; color: #a82064; }
+    #loveca-auth[open] #la-title[data-signed-in="true"]::before { background: #a82064; }
+    .lv-account-menu {
+      position: absolute;
+      top: calc(100% + 10px);
+      right: 0;
+      width: min(320px, calc(100vw - 32px));
+      max-height: 70vh;
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 14px;
+      border: 1px solid #e6dfe4;
+      border-radius: 12px;
+      background: #fff;
+      color: #222;
+      box-shadow: 0 8px 30px #36192c26;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      font-weight: 400;
+    }
+    .lv-account-menu [hidden] { display: none !important; }
+    .lv-account-menu #la-status { margin: 0 0 12px; font-size: 13px; color: #555; }
+    .lv-account-menu form { display: grid; gap: 8px; }
+    .lv-account-menu input { padding: 10px 12px; }
+    .lv-account-menu button {
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid #d6d9e0;
+      border-radius: 9px;
+      background: #f5f6fa;
+      color: #333;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .lv-account-menu button[type="submit"] { background: #c82c79; border-color: #c82c79; color: #fff; font-weight: 700; }
+    .lv-account-menu button:disabled { opacity: .6; cursor: wait; }
+    #la-title:focus-visible, #lv-main-nav button:focus-visible {
+      outline: 2px solid #92205a;
+      outline-offset: 2px;
+    }
+    #lv-main-nav {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 4px;
+      margin: 0 0 14px;
+      background: #fff;
+      border: 1px solid #e2e3e9;
+      border-radius: 12px;
+    }
+    #lv-main-nav button {
+      appearance: none;
+      box-sizing: border-box;
+      min-width: 0;
+      min-height: 44px;
+      padding: 9px 4px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: #505462;
+      font-family: inherit;
+      font-size: clamp(12px, 3.6vw, 15px);
+      font-weight: 700;
+      line-height: 1.4;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    #lv-main-nav button[aria-current="page"] {
+      background: #c82c79;
+      color: #fff;
+    }
+    @media (hover: hover) {
+      #lv-main-nav button:not([aria-current="page"]):hover { background: #fce7f3; color: #a82064; }
+    }
     main {
       padding: 16px;
       max-width: 900px;
@@ -86,16 +217,16 @@
   </style>
 </head>
 <body>
-  <header>ラブカ デッキビルダー</header>
+  <header id="lv-site-header">
+    <div class="lv-header-inner" id="lv-header-inner">
+      <h1 class="lv-site-title">ラブカ デッキビルダー</h1>
+    </div>
+  </header>
   <main>
-    <div style="display:flex;gap:8px;margin:16px 0;">
-  <button id="show-search" style="flex:1;padding:12px;">
-    カード検索
-  </button>
-  <button id="show-deck" style="flex:1;padding:12px;">
-    デッキ編集
-  </button>
-</div>
+    <nav id="lv-main-nav" aria-label="メインナビゲーション">
+      <button type="button" id="show-search" data-page="search" aria-current="page" aria-controls="search-page">カード検索</button>
+      <button type="button" id="show-deck" data-page="deck" aria-controls="deck-page">デッキ編集</button>
+    </nav>
 <div id="deck-page">
 <div style="margin: 16px 0;">
   <input
@@ -611,7 +742,14 @@
 
     let allCards = [];
 let deck = [];
+function lvSetMainNav(page) {
+  for (const button of document.querySelectorAll("#lv-main-nav button[data-page]")) {
+    if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+}
 function showPage(page) {
+  lvSetMainNav(page);
   document.getElementById("search-page").style.display =
     page === "search" ? "block" : "none";
 
@@ -2652,10 +2790,9 @@ const validDecks = obj =>
 
   const panel = document.createElement("details");
   panel.id = "loveca-auth";
-  panel.style.cssText = "background:white;border-radius:12px;padding:12px;margin:0 0 12px;overflow-wrap:anywhere";
-
   panel.innerHTML = `
-    <summary id="la-title">ログイン・新規登録</summary>
+    <summary id="la-title" aria-label="ログイン・新規登録">ログイン</summary>
+    <div class="lv-account-menu">
     <p id="la-status" role="status">接続確認中…</p>
 
     <div id="la-guest" hidden>
@@ -2687,9 +2824,19 @@ const validDecks = obj =>
         autocomplete="new-password"
         minlength="8" required>
       <button type="submit">パスワードを変更</button>
-    </form>`;
+    </form>
+    </div>`;
 
-  document.querySelector("main").prepend(panel);
+  document.getElementById("lv-header-inner").append(panel);
+  document.addEventListener("click", event => {
+    if (panel.open && !panel.contains(event.target)) panel.open = false;
+  });
+  panel.addEventListener("keydown", event => {
+    if (event.key === "Escape" && panel.open) {
+      panel.open = false;
+      document.getElementById("la-title").focus();
+    }
+  });
 
   const el = id => document.getElementById("la-" + id);
   const say = value => el("status").textContent = value;
@@ -2719,8 +2866,9 @@ const validDecks = obj =>
     el("user").hidden = !session || recovering;
     el("recovery").hidden = !recovering;
 
-    el("title").textContent =
-      session ? "ログイン中・アカウント" : "ログイン・新規登録";
+    el("title").textContent = session ? "アカウント" : "ログイン";
+    el("title").dataset.signedIn = String(!!session);
+    el("title").setAttribute("aria-label", session ? "アカウント（ログイン中）" : "ログイン・新規登録");
 
     if (recovering) {
       panel.open = true;
@@ -3647,7 +3795,8 @@ const entries = Object.entries(saved).map(([name, cards]) => {
   tab.id = "show-saved-decks";
   tab.type = "button";
   tab.textContent = "デッキ一覧";
-  tab.style.cssText = "flex:1;padding:12px;";
+  tab.dataset.page = "saved";
+  tab.setAttribute("aria-controls", "saved-decks-page");
 
   deckTab.after(tab);
 
@@ -3845,12 +3994,6 @@ const entries = Object.entries(saved).map(([name, cards]) => {
 
     .lv-saved-actions button:last-child {
       color:#c62828;
-    }
-
-    #show-saved-decks.lv-active {
-      background:#ec4899;
-      color:white;
-      font-weight:bold;
     }
 
     @media(min-width:700px) {
@@ -4432,7 +4575,6 @@ item.append(title, updated, preview, actions);
   function closeList() {
     closeComparison();
     page.hidden = true;
-    tab.classList.remove("lv-active");
   }
 
   searchTab.addEventListener("click", closeList);
@@ -4511,7 +4653,7 @@ updateFloatingNav();
     deckPage.style.display = "none";
 
     page.hidden = false;
-    tab.classList.add("lv-active");
+    lvSetMainNav("saved");
 
     renderList();
     window.scrollTo(0, 0);
