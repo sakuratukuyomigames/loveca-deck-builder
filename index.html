@@ -336,6 +336,7 @@
         <option value="18">18コスト</option>
         <option value="19">19コスト</option>
         <option value="20">20コスト</option>
+        <option value="20+">20以上</option>
       </select>
     </div>
     <div class="lv-filter-field">
@@ -1727,12 +1728,12 @@ String(card.card_type || "") === selectedKind;
     String(card.name || "").toLowerCase().includes(keyword) ||
     String(card.card_number || "").toLowerCase().includes(keyword);
 
+  const cardCost = lvAnalysisNumber(card.cost);
   const matchesCost =
     selectedCost === "" ||
-    (card.cost !== null &&
-      card.cost !== undefined &&
-      card.cost !== "" &&
-      Number(card.cost) === Number(selectedCost));
+    (card.card_type === "メンバー" &&
+      cardCost !== null &&
+      (selectedCost === "20+" ? cardCost >= 20 : cardCost === Number(selectedCost)));
 
   const matchesBlade =
   selectedBlade === "" ||
