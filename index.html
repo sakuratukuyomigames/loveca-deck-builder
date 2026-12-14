@@ -543,13 +543,57 @@
   #lv-more-cards[hidden] { display: none !important; }
   .lv-effect-detail {
     margin-top: 16px;
-    padding: 12px;
     border-radius: 10px;
     background: #f5f6fa;
     font-size: 14px;
   }
-  .lv-effect-detail strong { display: block; margin-bottom: 6px; }
-  .lv-effect-detail div { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+  .lv-effect-detail summary {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 12px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .lv-effect-detail div { padding: 0 12px 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+  .lv-card-detail-back {
+    min-width: 112px;
+    min-height: 44px;
+    padding: 10px 18px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #222;
+    background: #f3f4f6;
+    border: 1px solid #d6d9e0;
+    border-radius: 10px;
+  }
+  .lv-card-detail-title { margin: 14px 0 8px; font-size: 24px; overflow-wrap: anywhere; }
+  .lv-card-detail-info { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+  .lv-card-variants { margin-top: 20px; padding: 16px 0 8px; border-top: 1px solid #e5e7eb; }
+  .lv-card-variants h3 { margin: 0 0 12px; font-size: 16px; }
+  .lv-card-variant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 144px)); gap: 8px; }
+  .lv-card-variant {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #d6d9e0;
+    border-radius: 8px;
+    color: #222;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .lv-card-variant img { width: 100%; height: auto; display: block; }
+  .lv-card-variant strong { font-size: 13px; }
+  @media (max-width: 520px) {
+    .lv-card-variant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
 </style>
     <div class="lv-search-fields">
       <input id="search" type="search" aria-label="カード名・カード番号" placeholder="カード名・カード番号で検索">
@@ -1873,26 +1917,32 @@ document.getElementById("lv-reset-search").addEventListener("click", lvResetSear
 for (const id of ["live-score-filter", "blade-heart-filter", "lv-expansion-filter", "lv-sort", "lv-sort-direction"]) {
   document.getElementById(id).addEventListener("change", renderCards);
 }
-function showCardDetail(card) {
+function showCardDetail(card, originCard = null) {
   const modal = document.createElement("div");
 
   modal.style.cssText =
     "position:fixed;inset:0;background:#fff;z-index:9999;overflow:auto;padding:16px;";
 
   const close = document.createElement("button");
+  close.type = "button";
+  close.className = "lv-card-detail-back";
   close.textContent = "← 戻る";
-  close.onclick = () => modal.remove();
+  close.onclick = () => {
+    modal.remove();
+    if (originCard) showCardDetail(originCard);
+  };
 
   const title = document.createElement("h2");
+  title.className = "lv-card-detail-title";
   title.textContent = card.name;
 
   const image = document.createElement("img");
   image.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + card.image_url;
   image.style.cssText =
-    "width:60%;max-width:240px;display:block;margin:16px auto;";
+    "width:60%;max-width:240px;max-height:35vh;object-fit:contain;display:block;margin:10px auto 12px;";
 
   const info = document.createElement("div");
-  info.style.whiteSpace = "pre-wrap";
+  info.className = "lv-card-detail-info";
   info.textContent =
     "カード番号：" + card.card_number +
     "\n種類：" + card.card_type +
@@ -1910,7 +1960,7 @@ function showCardDetail(card) {
 
   const quantity = document.createElement("div");
 quantity.style.cssText =
-  "margin-top:24px;padding:16px 0;border-top:2px solid #ec4899;";
+  "margin-top:14px;padding:12px 0 0;border-top:2px solid #ec4899;";
 
 const max = card.card_type === "エネルギー" ? 12 : 4;
 
@@ -1923,6 +1973,7 @@ function updateQuantity() {
 
   const label = document.createElement("h3");
   label.textContent = "デッキ採用枚数：" + current + "/" + max;
+  label.style.margin = "0 0 8px";
   quantity.append(label);
 
   const buttons = document.createElement("div");
@@ -1970,16 +2021,66 @@ function updateQuantity() {
 
 updateQuantity();
 
-  const effect = document.createElement("div");
+  const effect = document.createElement("details");
   effect.className = "lv-effect-detail";
-  const effectTitle = document.createElement("strong");
+  const effectTitle = document.createElement("summary");
   effectTitle.textContent = "効果テキスト";
   const effectBody = document.createElement("div");
   effectBody.textContent = lvEffectText(card) ||
     (card.effect_text == null ? "効果テキスト未取得" : "効果テキストなし");
   effect.append(effectTitle, effectBody);
 
-modal.append(close, title, image, info, effect, quantity);
+  modal.append(close, title, image, info, quantity, effect);
+
+  // Use the same card-number base as the existing four-copy deck limit.
+  const baseNumber = number => String(number || "").replace(/-[^-]+$/, "");
+  const base = baseNumber(card.card_number);
+  const variants = new Map();
+  if (base && base !== card.card_number) {
+    for (const candidate of allCards) {
+      if (
+        candidate.card_number &&
+        candidate.card_number !== card.card_number &&
+        candidate.card_type === card.card_type &&
+        baseNumber(candidate.card_number) === base
+      ) {
+        variants.set(candidate.card_number, candidate);
+      }
+    }
+  }
+
+  if (variants.size) {
+    const section = document.createElement("section");
+    section.className = "lv-card-variants";
+    const heading = document.createElement("h3");
+    heading.textContent = "イラスト・レアリティ違い";
+    const grid = document.createElement("div");
+    grid.className = "lv-card-variant-grid";
+    for (const variant of variants.values()) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "lv-card-variant";
+      button.setAttribute("aria-label", variant.name + " " + variant.card_number + " の詳細");
+      const img = document.createElement("img");
+      img.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + variant.image_url;
+      img.alt = variant.name;
+      img.loading = "lazy";
+      const rarity = document.createElement("strong");
+      rarity.textContent = variant.rarity || "-";
+      const number = document.createElement("span");
+      number.textContent = variant.card_number;
+      button.append(img, rarity, number);
+      button.onclick = () => {
+        modal.remove();
+        const original = originCard || card;
+        showCardDetail(variant, variant.card_number === original.card_number ? null : original);
+      };
+      grid.append(button);
+    }
+    section.append(heading, grid);
+    modal.append(section);
+  }
+
   document.body.append(modal);
 }
 const LV_DECKLOG_URL = "https://decklog.bushiroad.com/create?c=11";
