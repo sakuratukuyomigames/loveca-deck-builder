@@ -5251,7 +5251,7 @@ updateFloatingNav();
   #lv-print-sheet .lv-print-section{margin:0 0 5px;break-inside:avoid}
   #lv-print-sheet .lv-print-section h4{font-size:13px;line-height:17px;margin:0 0 2px;color:#9e275f}
   #lv-print-sheet .lv-print-grid{display:grid;gap:2px;align-items:start;justify-content:start}
-  #lv-print-sheet .lv-print-tile{position:relative;overflow:hidden;min-width:0;break-inside:avoid}
+  #lv-print-sheet .lv-print-tile{position:relative;overflow:hidden;min-width:0;height:var(--lv-print-tile-height);break-inside:avoid}
   #lv-print-sheet .lv-print-tile img{width:100%;height:100%;object-fit:contain;display:block}
   #lv-print-sheet .lv-print-qty{position:absolute;bottom:0;right:0;background:#111;color:#fff;font-size:var(--lv-qty-size,11px);font-weight:bold;padding:1px 3px;line-height:1.1}
 }
@@ -5639,7 +5639,9 @@ updateFloatingNav();
   // Prepare an ordinary, one-page browser print document. The user chooses Save as PDF.
   async function preparePrintSheet(cards,name,view) {
     const groups=grouped(cards).filter(s=>s.rows.length);
-    const layout=captureLayout(groups,700,900);
+    // iPhone Safari reserves space for print headers, footers and paper margins.
+    // Leave additional vertical room so an entire section is not pushed to page 2.
+    const layout=captureLayout(groups,700,760);
     if(!layout.fits)throw new Error("カード種類が多すぎて1ページに収まりません。");
     if(groups.reduce((n,s)=>n+s.rows.reduce((a,r)=>a+r.count,0),0)!==cards.length)
       throw new Error("種類が不明なカードが含まれています。");
@@ -5656,6 +5658,7 @@ updateFloatingNav();
       const grid=el("div",undefined,"lv-print-grid");
       grid.style.gridTemplateColumns="repeat("+g.columns+","+layout.tile+"px)";
       grid.style.gridAutoRows=g.tileHeight+"px";
+      grid.style.setProperty("--lv-print-tile-height",g.tileHeight+"px");
       grid.style.setProperty("--lv-qty-size",Math.min(18,Math.max(9,Math.floor(layout.tile*.22)))+"px");
       for(const {card,count} of s.rows){
         const tile=el("div",undefined,"lv-print-tile"),img=el("img");
