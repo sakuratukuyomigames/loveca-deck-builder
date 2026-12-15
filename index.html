@@ -5238,6 +5238,23 @@ updateFloatingNav();
 .lv-capture-tile img{display:block;width:100%;height:100%;object-fit:contain;color:#444;font-size:8px}
 .lv-capture-tile span{position:absolute;right:0;bottom:0;background:#000e;color:#fff;font-size:var(--lv-qty-size,11px);font-weight:bold;line-height:1.05;padding:1px 2px;border-radius:2px 0 0 0}
 .lv-capture-status{font-size:11px;line-height:1.2;margin:0;color:#a3265f;flex:none}
+
+/* User-initiated print export uses the same visible card artwork, without a canvas image fetch. */
+#lv-print-sheet{display:none}
+@media print{
+  @page{size:A4 portrait;margin:8mm}
+  html:has(body.lv-printing),body.lv-printing{height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;padding:0!important;background:#fff!important}
+  body.lv-printing>*:not(#lv-print-sheet){display:none!important}
+  body.lv-printing #lv-print-sheet{display:block!important;position:static;width:700px;max-width:100%;margin:0 auto;padding:0;box-sizing:border-box;color:#222;background:#fff;font:13px/1.25 sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid}
+  #lv-print-sheet .lv-print-title{border-top:4px solid #d74392;padding-top:5px;margin:0 0 3px;font-size:21px;font-weight:bold;overflow-wrap:anywhere}
+  #lv-print-sheet .lv-print-meta{font-size:12px;line-height:1.3;margin:0 0 4px;font-weight:bold}
+  #lv-print-sheet .lv-print-section{margin:0 0 5px;break-inside:avoid}
+  #lv-print-sheet .lv-print-section h4{font-size:13px;line-height:17px;margin:0 0 2px;color:#9e275f}
+  #lv-print-sheet .lv-print-grid{display:grid;gap:2px;align-items:start;justify-content:start}
+  #lv-print-sheet .lv-print-tile{position:relative;overflow:hidden;min-width:0;break-inside:avoid}
+  #lv-print-sheet .lv-print-tile img{width:100%;height:100%;object-fit:contain;display:block}
+  #lv-print-sheet .lv-print-qty{position:absolute;bottom:0;right:0;background:#111;color:#fff;font-size:var(--lv-qty-size,11px);font-weight:bold;padding:1px 3px;line-height:1.1}
+}
 </style>
 <script>
 (() => {
@@ -5604,9 +5621,149 @@ updateFloatingNav();
       for(const row of rows)if(row.img?.lvImageObjectUrl)URL.revokeObjectURL(row.img.lvImageObjectUrl);
     }
   }
+
+  // Prepare an ordinary, one-page browser print document. The user chooses Save as PDF.
+  async function preparePrintSheet(cards,name,view) {
+    const groups=grouped(cards).filter(s=>s.rows.length);
+    const layout=captureLayout(groups,700,900);
+    if(!layout.fits)throw new Error("カード種類が多すぎて1ページに収まりません。");
+    if(groups.reduce((n,s)=>n+s.rows.reduce((a,r)=>a+r.count,0),0)!==cards.length)
+      throw new Error("種類が不明なカードが含まれています。");
+    const sheet=el("section");sheet.id="lv-print-sheet";
+    sheet.setAttribute("aria-hidden","true");
+    sheet.append(el("h3",name,"lv-print-title"),
+      el("div",countLine(cards),"lv-print-meta"),
+      el("div",lvPointText(lvPointSummary(cards).total),"lv-print-meta"));
+    const images=[];
+    for(const s of groups){
+      const g=layout.groups.find(g=>g.type===s.type);
+      const section=el("section",undefined,"lv-print-section");
+      section.append(el("h4",s.type+"（"+s.rows.reduce((n,r)=>n+r.count,0)+"枚）"));
+      const grid=el("div",undefined,"lv-print-grid");
+      grid.style.gridTemplateColumns="repeat("+g.columns+","+layout.tile+"px)";
+      grid.style.gridAutoRows=g.tileHeight+"px";
+      grid.style.setProperty("--lv-qty-size",Math.min(18,Math.max(9,Math.floor(layout.tile*.22)))+"px");
+      for(const {card,count} of s.rows){
+        const tile=el("div",undefined,"lv-print-tile"),img=el("img");
+        img.alt=card.name||card.card_number;img.loading="eager";
+        tile.append(img,el("span","×"+count,"lv-print-qty"));grid.append(tile);
+        images.push({img,src:imageUrl(card),number:card.card_number});
+      }
+      section.append(grid);sheet.append(section);
+    }
+    document.getElementById("lv-print-sheet")?.remove();
+    document.body.append(sheet);
+    view.cleanup.push(()=>{sheet.remove();document.body.classList.remove("lv-printing");});
+    try{
+      const timeout=15000;
+      const results=await Promise.all(images.map(({img,src,number})=>new Promise(resolve=>{
+        if(!src){resolve(number);return;}
+        let timer;
+        const finish=ok=>{clearTimeout(timer);img.onload=img.onerror=null;resolve(ok?null:number);};
+        img.onload=()=>finish(!!img.naturalWidth&&!!img.naturalHeight);
+        img.onerror=()=>finish(false);
+        timer=setTimeout(()=>finish(false),timeout);
+        img.src=src;
+        if(img.complete&&img.naturalWidth)finish(true);
+      })));
+      if(view.closed){sheet.remove();return null;}
+      const missing=results.filter(Boolean);
+      if(missing.length)throw new Error(missing.length+"種類の画像が未表示です。最初の未取得カード："+missing[0]+"。通信状態を確認してください。");
+      return sheet;
+    }catch(e){sheet.remove();throw e;}
+  }
+
+  // Convert only a PDF explicitly selected by the user. No card image URL is fetched here.
+  // PDF.js is version-pinned; the PDF bytes never go to an external conversion service.
+  const PDFJS_BASE="https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/";
+  let pdfLibraryPromise=null;
+  function loadPdfLibrary(){
+    if(!pdfLibraryPromise){
+      pdfLibraryPromise=import(PDFJS_BASE+"legacy/build/pdf.min.mjs").then(lib=>{
+        lib.GlobalWorkerOptions.workerSrc=PDFJS_BASE+"legacy/build/pdf.worker.min.mjs";
+        return lib;
+      }).catch(e=>{pdfLibraryPromise=null;throw e;});
+    }
+    return pdfLibraryPromise;
+  }
+  function canvasPng(canvas){
+    return new Promise((resolve,reject)=>{
+      try{canvas.toBlob(b=>b?resolve(b):reject(new Error("PNGの生成に失敗しました。")),"image/png");}
+      catch(e){reject(e);}
+    });
+  }
+  function trimPrintedPage(canvas){
+    const w=canvas.width,h=canvas.height,ctx=canvas.getContext("2d",{willReadFrequently:true});
+    const data=ctx.getImageData(0,0,w,h).data;
+    let left=w,top=h,right=-1,bottom=-1;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;
+      if(data[i+3]>10&&(data[i]<248||data[i+1]<248||data[i+2]<248)){
+        if(x<left)left=x;if(x>right)right=x;if(y<top)top=y;if(y>bottom)bottom=y;
+      }
+    }
+    if(right<left||bottom<top)throw new Error("PDFに表示できる内容がありません。");
+    const pad=24;
+    left=Math.max(0,left-pad);top=Math.max(0,top-pad);
+    right=Math.min(w-1,right+pad);bottom=Math.min(h-1,bottom+pad);
+    return {left,top,width:right-left+1,height:bottom-top+1};
+  }
+  async function convertDeckPdf(input,view,status){
+    if(!input||!input.size||input.size>35*1024*1024)
+      throw new Error("35MB以下のPDFを選択してください。");
+    let task,canvas,crop,renderTask,closed=false;
+    const cancel=()=>{closed=true;renderTask?.cancel();task?.destroy().catch(()=>{});};
+    view.cleanup.push(cancel);
+    try{
+      status.textContent="PDF変換機能を準備中…";
+      let lib;
+      try{
+        lib=await loadPdfLibrary();
+      }catch(e){throw new Error("PDF変換機能を読み込めませんでした。通信状態を確認してください。");}
+      if(closed)return null;
+      const data=new Uint8Array(await input.arrayBuffer());
+      if(closed)return null;
+      // Uses only the file explicitly selected in the device's file picker.
+      task=lib.getDocument({data,isEvalSupported:false,
+        cMapUrl:PDFJS_BASE+"cmaps/",cMapPacked:true,
+        standardFontDataUrl:PDFJS_BASE+"standard_fonts/",wasmUrl:PDFJS_BASE+"wasm/",
+        useSystemFonts:true});
+      const pdf=await task.promise;
+      if(closed)return null;
+      if(pdf.numPages!==1)throw new Error("PDFが"+pdf.numPages+"ページあります。デッキの印刷プレビューで全カードが1ページに収まっているPDFを選んでください。");
+      status.textContent="高解像度PNGに変換中…";
+      const page=await pdf.getPage(1);
+      const base=page.getViewport({scale:1});
+      if(!Number.isFinite(base.width)||!Number.isFinite(base.height)||base.width<=0||base.height<=0)
+        throw new Error("PDFのページサイズが不正です。");
+      const scale=Math.min(2200/base.width,3200/base.height,Math.sqrt(6500000/(base.width*base.height)));
+      const viewport=page.getViewport({scale});
+      canvas=document.createElement("canvas");
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      const ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+      if(!ctx)throw new Error("この端末ではPDFを画像に変換できません。");
+      renderTask=page.render({canvas,canvasContext:ctx,viewport,background:"#ffffff"});
+      await renderTask.promise;
+      if(closed)return null;
+      const area=trimPrintedPage(canvas);
+      crop=document.createElement("canvas");
+      crop.width=area.width;crop.height=area.height;
+      const cctx=crop.getContext("2d",{alpha:false});
+      if(!cctx)throw new Error("画像の余白を整えられません。");
+      cctx.drawImage(canvas,area.left,area.top,area.width,area.height,0,0,area.width,area.height);
+      canvas.width=canvas.height=0;
+      const blob=await canvasPng(crop);
+      return {blob,width:crop.width,height:crop.height};
+    }finally{
+      const i=view.cleanup.indexOf(cancel);if(i!==-1)view.cleanup.splice(i,1);
+      if(canvas){canvas.width=0;canvas.height=0;}
+      if(crop){crop.width=0;crop.height=0;}
+      if(task&&!closed)await task.destroy().catch(()=>{});
+    }
+  }
   function imageTools(cards,name,view,container) {
     const tools=el("div",undefined,"lv-recipe-card");
-    const status=el("p","PNGを作成するか、全カードを画面に収めて撮影できます。","lv-recipe-note");status.setAttribute("role","status");
+    const status=el("p","高画質PDFを経由すれば、画像取得APIを使わずにPNGとして保存できます。","lv-recipe-note");status.setAttribute("role","status");
     const row=el("div",undefined,"lv-recipe-buttons");
     const preview=el("img",undefined,"lv-recipe-png");preview.alt=name+"のデッキ画像";preview.hidden=true;
     const grid=visualGrid(cards);
@@ -5624,26 +5781,65 @@ updateFloatingNav();
     },true);
     save.disabled=true;save.hidden=true;
     const download=el("a","PNGをダウンロード","lv-recipe-btn");download.hidden=true;
-    const retry=button("PNGを作成",()=>prepare());
-    const screenshot=button("スクショ用表示",()=>openCapture(cards,name,view,screenshot),true);
-    row.append(screenshot,retry,save,download);
-    tools.append(status,row,preview);container.append(tools,grid);
+    const retry=button("PNGを直接作成",()=>prepare());
+    const screenshot=button("スクショ用表示",()=>openCapture(cards,name,view,screenshot));
+    let printSheet=null,printBusy=false,convertBusy=false;
+    const pdfButton=button("高画質PDFを準備",async()=>{
+      if(printBusy||busy||convertBusy||view.closed)return;
+      if(printSheet){
+        status.textContent="印刷プレビューで1ページを確認し、共有メニューからPDFをファイルに保存してください。保存後「PDFからPNG変換」を押します。";
+        document.body.classList.add("lv-printing");window.print();return;
+      }
+      printBusy=true;pdfButton.disabled=true;status.textContent="印刷用のカード画像を準備中…";
+      try{
+        printSheet=await preparePrintSheet(cards,name,view);
+        if(!view.closed&&printSheet){
+          pdfButton.textContent="PDFを保存（印刷）";
+          status.textContent="準備完了。「PDFを保存（印刷）」を押し、プレビューをPDFとして保存してください。";
+        }
+      }catch(e){if(!view.closed)status.textContent=e.message||"PDFの準備に失敗しました。";}
+      finally{printBusy=false;pdfButton.disabled=false;}
+    },true);
+    const pdfFile=el("input");pdfFile.type="file";pdfFile.accept="application/pdf,.pdf";pdfFile.hidden=true;
+    pdfFile.setAttribute("aria-label","保存したデッキPDFを選択");
+    const convertButton=button("PDFからPNG変換",()=>{
+      if(!convertBusy&&!printBusy&&!busy){pdfFile.value="";pdfFile.click();}
+    });
+    function showPng(blob,filename,message){
+      if(blobUrl)URL.revokeObjectURL(blobUrl);
+      file=new File([blob],filename,{type:"image/png"});blobUrl=URL.createObjectURL(blob);
+      preview.src=blobUrl;preview.hidden=false;
+      download.href=blobUrl;download.download=filename;download.hidden=false;
+      save.disabled=false;save.hidden=false;grid.hidden=true;retry.hidden=true;
+      status.textContent=message+" 「画像を保存」または下の画像を長押しして保存してください。";
+    }
+    pdfFile.addEventListener("change",async()=>{
+      const input=pdfFile.files?.[0];if(!input||convertBusy||busy||printBusy||view.closed)return;
+      convertBusy=true;convertButton.disabled=true;pdfButton.disabled=true;retry.disabled=true;
+      try{
+        const result=await convertDeckPdf(input,view,status);
+        if(!result||view.closed)return;
+        const filename=(input.name.replace(/\.pdf$/i,"").slice(0,80)||"デッキ")+".png";
+        showPng(result.blob,filename,"高画質PNGができました（"+result.width+"×"+result.height+"px）。");
+      }catch(e){
+        if(!view.closed)status.textContent="PDFからPNGへの変換に失敗しました："+(e.message||"不明なエラー");
+      }finally{convertBusy=false;convertButton.disabled=false;pdfButton.disabled=false;retry.disabled=false;}
+    });
+    row.append(pdfButton,convertButton,screenshot,retry,save,download);
+    tools.append(status,row,pdfFile,preview);container.append(tools,grid);
     view.cleanup.push(()=>{if(blobUrl)URL.revokeObjectURL(blobUrl);});
     async function prepare(){
-      if(busy||view.closed)return;
-      busy=true;retry.disabled=true;save.disabled=true;
+      if(busy||printBusy||convertBusy||view.closed)return;
+      busy=true;retry.disabled=true;save.disabled=true;pdfButton.disabled=true;convertButton.disabled=true;
       status.textContent="画像を準備中…";
       try{
         const blob=await renderPng(cards,name,view,status);
         if(!blob||view.closed)return;
         const filename=([...name.replace(/[\\/:*?"<>|\x00-\x1f]/g,"_")].slice(0,80).join("").trim()||"デッキ")+".png";
-        file=new File([blob],filename,{type:"image/png"});blobUrl=URL.createObjectURL(blob);
-        preview.src=blobUrl;preview.hidden=false;
-        download.href=blobUrl;download.download=filename;download.hidden=false;save.disabled=false;save.hidden=false;grid.hidden=true;retry.hidden=true;
-        status.textContent="PNG画像ができました。「画像を保存」または下の画像を長押しして写真に保存してください。";
+        showPng(blob,filename,"PNG画像ができました。");
       }catch(e){
-        if(!view.closed){status.textContent=(e.message||"画像の保存に失敗しました。")+" 「スクショ用表示」から全カードを撮影できます。";retry.textContent="PNGを再試行";retry.hidden=false;}
-      }finally{busy=false;retry.disabled=false;}
+        if(!view.closed){status.textContent=(e.message||"画像の保存に失敗しました。")+" 「高画質PDFを準備」から別の方法で保存できます。";retry.textContent="PNGを再試行";retry.hidden=false;}
+      }finally{busy=false;retry.disabled=false;pdfButton.disabled=false;convertButton.disabled=false;if(file)save.disabled=false;}
     }
   }
   document.getElementById("lv-deck-image").addEventListener("click",()=>{
