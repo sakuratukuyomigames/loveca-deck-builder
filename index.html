@@ -5327,6 +5327,15 @@ updateFloatingNav();
     if (encoded.length>MAX_HASH) throw new Error("デッキが大きすぎて共有URLを作成できません。");
     return PUBLIC_URL+PREFIX+encoded;
   }
+  function isIOSHomeScreen(){
+    return navigator.standalone===true||
+      (window.matchMedia("(display-mode: standalone)").matches&&/iPhone|iPad|iPod/i.test(navigator.userAgent));
+  }
+  function makePdfLink(cards,name){
+    const url=new URL(makeLink(cards,name));
+    url.searchParams.set("export","pdf");
+    return url.href;
+  }
   function decode(hash) {
     const token=hash.slice(PREFIX.length);
     if (!token || token.length>MAX_HASH || !/^[A-Za-z0-9_-]+$/.test(token))
@@ -5335,7 +5344,12 @@ updateFloatingNav();
     return validatePayload(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(raw,ch=>ch.charCodeAt(0)))));
   }
   function clearShareHash() {
-    if (location.hash.startsWith(PREFIX)) history.replaceState(history.state,"",location.pathname+location.search);
+    if(location.hash.startsWith(PREFIX)){
+      const url=new URL(location.href);
+      url.hash="";
+      if(url.searchParams.get("export")==="pdf")url.searchParams.delete("export");
+      history.replaceState(history.state,"",url.pathname+url.search);
+    }
   }
   function modal(heading, received=false) {
     if (currentModal) currentModal.close(false);
@@ -5761,9 +5775,10 @@ updateFloatingNav();
       if(task&&!closed)await task.destroy().catch(()=>{});
     }
   }
-  function imageTools(cards,name,view,container) {
+  function imageTools(cards,name,view,container,autoPrepare=false) {
     const tools=el("div",undefined,"lv-recipe-card");
-    const status=el("p","高画質PDFを経由すれば、画像取得APIを使わずにPNGとして保存できます。","lv-recipe-note");status.setAttribute("role","status");
+    const iosHome=isIOSHomeScreen();
+    const status=el("p",iosHome?"ホーム画面版では印刷が開かない場合があります。「Safari保存用URLをコピー」を押し、Safariアプリのアドレス欄に貼り付けてください。":"高画質PDFを経由すれば、画像取得APIを使わずにPNGとして保存できます。","lv-recipe-note");status.setAttribute("role","status");
     const row=el("div",undefined,"lv-recipe-buttons");
     const preview=el("img",undefined,"lv-recipe-png");preview.alt=name+"のデッキ画像";preview.hidden=true;
     const grid=visualGrid(cards);
@@ -5784,11 +5799,29 @@ updateFloatingNav();
     const retry=button("PNGを直接作成",()=>prepare());
     const screenshot=button("スクショ用表示",()=>openCapture(cards,name,view,screenshot));
     let printSheet=null,printBusy=false,convertBusy=false;
-    const pdfButton=button("高画質PDFを準備",async()=>{
+    const pdfLinkInput=el("input",undefined,"lv-recipe-link");pdfLinkInput.type="text";pdfLinkInput.readOnly=true;pdfLinkInput.hidden=true;
+    pdfLinkInput.setAttribute("aria-label","Safari保存用デッキURL");pdfLinkInput.onclick=()=>pdfLinkInput.select();
+    const pdfButton=button(iosHome?"Safari保存用URLをコピー":"高画質PDFを準備",async()=>{
       if(printBusy||busy||convertBusy||view.closed)return;
+      if(iosHome){
+        try{
+          const url=makePdfLink(cards,name);
+          pdfLinkInput.value=url;
+          try{
+            await navigator.clipboard.writeText(url);
+            if(!view.closed)status.textContent="保存用URLをコピーしました。Safariアプリを開き、アドレス欄に貼り付けて開いてください。ログインやデッキの作り直しは不要です。";
+          }catch(e){
+            if(!view.closed){pdfLinkInput.hidden=false;pdfLinkInput.focus();pdfLinkInput.select();
+              status.textContent="下のURLを長押ししてコピーし、Safariアプリのアドレス欄に貼り付けてください。";}
+          }
+        }catch(e){if(!view.closed)status.textContent=e.message||"保存用URLを作成できませんでした。";}
+        return;
+      }
       if(printSheet){
         status.textContent="印刷プレビューで1ページを確認し、共有メニューからPDFをファイルに保存してください。保存後「PDFからPNG変換」を押します。";
-        document.body.classList.add("lv-printing");window.print();return;
+        document.body.classList.add("lv-printing");
+        try{window.print();}catch(e){status.textContent="印刷を開けませんでした。Safariのページメニューから「共有」→「プリント」を試してください。";}
+        return;
       }
       printBusy=true;pdfButton.disabled=true;status.textContent="印刷用のカード画像を準備中…";
       try{
@@ -5826,7 +5859,8 @@ updateFloatingNav();
       }finally{convertBusy=false;convertButton.disabled=false;pdfButton.disabled=false;retry.disabled=false;}
     });
     row.append(pdfButton,convertButton,screenshot,retry,save,download);
-    tools.append(status,row,pdfFile,preview);container.append(tools,grid);
+    tools.append(status,row,pdfLinkInput,pdfFile,preview);container.append(tools,grid);
+    if(autoPrepare&&!iosHome)pdfButton.click();
     view.cleanup.push(()=>{if(blobUrl)URL.revokeObjectURL(blobUrl);});
     async function prepare(){
       if(busy||printBusy||convertBusy||view.closed)return;
@@ -5838,7 +5872,7 @@ updateFloatingNav();
         const filename=([...name.replace(/[\\/:*?"<>|\x00-\x1f]/g,"_")].slice(0,80).join("").trim()||"デッキ")+".png";
         showPng(blob,filename,"PNG画像ができました。");
       }catch(e){
-        if(!view.closed){status.textContent=(e.message||"画像の保存に失敗しました。")+" 「高画質PDFを準備」から別の方法で保存できます。";retry.textContent="PNGを再試行";retry.hidden=false;}
+        if(!view.closed){status.textContent=(e.message||"画像の保存に失敗しました。")+(iosHome?" 「Safari保存用URLをコピー」から別の方法で保存できます。":" 「高画質PDFを準備」から別の方法で保存できます。");retry.textContent="PNGを再試行";retry.hidden=false;}
       }finally{busy=false;retry.disabled=false;pdfButton.disabled=false;convertButton.disabled=false;if(file)save.disabled=false;}
     }
   }
@@ -5855,7 +5889,8 @@ updateFloatingNav();
   async function receive(){
     const serial=++receiveSerial;
     if(!location.hash.startsWith(PREFIX))return;
-    const hash=location.hash,view=modal("共有デッキ",true);
+    const pdfExport=new URLSearchParams(location.search).get("export")==="pdf";
+    const hash=location.hash,view=modal(pdfExport?"デッキ画像":"共有デッキ",true);
     const status=el("p","カード情報を読み込んでいます…","lv-recipe-note");view.content.append(status);
     try{
       const data=decode(hash);
@@ -5875,6 +5910,11 @@ updateFloatingNav();
         view.content.append(block,visualGrid(cards));return;
       }
       const block=infoBlock(data.n,cards);
+      if(pdfExport){
+        view.content.append(block);
+        imageTools(cards,data.n,view,view.content,true);
+        return;
+      }
       const actions=el("div",undefined,"lv-recipe-buttons");
       const image=button("デッキ画像",()=>{
         image.disabled=true;const area=el("div");grid.replaceWith(area);
