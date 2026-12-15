@@ -312,6 +312,10 @@
         <option value="DOLLCHESTRA">DOLLCHESTRA</option>
         <option value="みらくらぱーく！">みらくらぱーく！</option>
         <option value="Edel Note">Edel Note</option>
+        <option value="A-RISE">A-RISE</option>
+        <option value="Saint Snow">Saint Snow</option>
+        <option value="Sunny Passion">Sunny Passion</option>
+        <option value="AiScReam">AiScReam</option>
         <option value="__other__">その他</option>
       </select>
     </div>
@@ -1689,10 +1693,48 @@ let lvCardLimit = 100;
 let lvFilteredCards = [];
 let lvActiveEffectTerms = [];
 
+// 公式のグループ・ユニット検索で確認したカード番号（レアリティ違い共通）。
+// DBの次回自動更新前でも既存カードが個別検索できるようにする。
+const LV_EXTRA_UNIT_BASES = new Map([
+  ["PL!-bp5-024", "A-RISE"],
+  ["PL!-bp5-111", "A-RISE"],
+  ["PL!-bp5-222", "A-RISE"],
+  ["PL!-bp5-333", "A-RISE"],
+  ["PL!-pb1-056", "A-RISE"],
+  ["PL!-pb1-057", "A-RISE"],
+  ["PL!-pb1-058", "A-RISE"],
+  ["PL!S-bp5-022", "Saint Snow"],
+  ["PL!S-bp5-023", "Saint Snow"],
+  ["PL!S-bp5-111", "Saint Snow"],
+  ["PL!S-bp5-222", "Saint Snow"],
+  ["PL!S-bp7-E07", "Saint Snow"],
+  ["PL!S-bp7-E08", "Saint Snow"],
+  ["PL!S-pb1-054", "Saint Snow"],
+  ["PL!S-pb1-055", "Saint Snow"],
+  ["PL!S-pb1-056", "Saint Snow"],
+  ["PL!SP-bp5-027", "Sunny Passion"],
+  ["PL!SP-bp5-111", "Sunny Passion"],
+  ["PL!SP-bp5-222", "Sunny Passion"],
+  ["PL!SP-pb1-045", "Sunny Passion"],
+  ["PL!SP-pb1-046", "Sunny Passion"],
+  ["PL!SP-pb1-047", "Sunny Passion"],
+  ["PL!SP-pb1-048", "Sunny Passion"],
+  ["PL!SP-pb1-049", "Sunny Passion"],
+  ["LL-PR-004", "AiScReam"],
+]);
+
+function lvUnitGroups(card) {
+  const groups = new Set(Array.isArray(card.groups) ? card.groups : []);
+  const base = String(card.card_number || "").normalize("NFKC").replace(/-[^-]+$/, "");
+  const extraGroup = LV_EXTRA_UNIT_BASES.get(base);
+  if (extraGroup) groups.add(extraGroup);
+  return Array.from(groups);
+}
+
 // 「その他」は検索欄にある既存ユニットに属さないメンバー・ライブ。
 function lvMatchesUnit(card, selectedUnit, knownUnits) {
   if (selectedUnit === "") return true;
-  const groups = Array.isArray(card.groups) ? card.groups : [];
+  const groups = lvUnitGroups(card);
   if (selectedUnit === "__other__") {
     return (card.card_type === "メンバー" || card.card_type === "ライブ") &&
       !groups.some(group => knownUnits.has(group));
