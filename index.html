@@ -289,6 +289,7 @@
         <option value="PL!N-">虹ヶ咲</option>
         <option value="PL!SP-">Liella!</option>
         <option value="PL!HS-">蓮ノ空</option>
+        <option value="LL-">シリーズ横断・その他</option>
       </select>
     </div>
     <div class="lv-filter-field">
@@ -1742,6 +1743,26 @@ function lvMatchesUnit(card, selectedUnit, knownUnits) {
   return groups.includes(selectedUnit);
 }
 
+// シリーズ横断カード（LL-）は、複数メンバーの名前から所属作品を判定する。
+// 通常のカード番号は従来のシリーズ判定を維持する。
+const LV_SERIES_MEMBERS = {
+  "PL!-": new Set(["高坂穂乃果","絢瀬絵里","南ことり","園田海未","星空凛","西木野真姫","東條希","小泉花陽","矢澤にこ","綺羅ツバサ","統堂英玲奈","優木あんじゅ"]),
+  "PL!S-": new Set(["高海千歌","桜内梨子","松浦果南","黒澤ダイヤ","渡辺曜","津島善子","国木田花丸","小原鞠莉","黒澤ルビィ","鹿角聖良","鹿角理亞"]),
+  "PL!N-": new Set(["上原歩夢","中須かすみ","桜坂しずく","朝香果林","宮下愛","近江彼方","優木せつ菜","エマ・ヴェルデ","天王寺璃奈","三船栞子","ミア・テイラー","鐘嵐珠"]),
+  "PL!SP-": new Set(["澁谷かのん","渋谷かのん","唐可可","嵐千砂都","平安名すみれ","葉月恋","桜小路きな子","米女メイ","若菜四季","鬼塚夏美","ウィーン・マルガレーテ","鬼塚冬毬","柊摩央","聖澤悠奈"]),
+  "PL!HS-": new Set(["日野下花帆","村野さやか","乙宗梢","夕霧綴理","大沢瑠璃乃","藤島慈","百生吟子","徒町小鈴","安養寺姫芽","セラス柳田リリエンフェルト","桂城泉","錦上マイカ","谷沢葵"]),
+};
+
+function lvMatchesSeries(card, selectedSeries) {
+  if (selectedSeries === "") return true;
+  const number = String(card.card_number || "");
+  if (number.startsWith(selectedSeries)) return true;
+  if (!number.startsWith("LL-") || !LV_SERIES_MEMBERS[selectedSeries]) return false;
+  if (card.card_type !== "メンバー" && card.card_type !== "エネルギー") return false;
+  const names = String(card.name || "").normalize("NFKC").replace(/\s+/g, "").split("&");
+  return names.some(name => LV_SERIES_MEMBERS[selectedSeries].has(name));
+}
+
 function renderCards() {
       const keyword = document.getElementById("search")
   .value.trim().toLowerCase();
@@ -1769,10 +1790,7 @@ const knownUnits = new Set(Array.from(unitFilter.options, option => option.value
   .filter(value => value !== "" && value !== "__other__"));
 const filtered = allCards.filter(card => {
   if (selectedExpansion && lvCardProduct(card).code !== selectedExpansion) return false;
-  if (selectedSeries !== "" &&
-    !String(card.card_number || "").startsWith(selectedSeries)) {
-  return false;
-}
+  if (!lvMatchesSeries(card, selectedSeries)) return false;
   if (!lvMatchesUnit(card, selectedUnit, knownUnits)) return false;
 const matchesKind =
   selectedKind === "" ||
