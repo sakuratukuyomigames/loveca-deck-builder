@@ -345,7 +345,16 @@
         <option value="18">18コスト</option>
         <option value="19">19コスト</option>
         <option value="20">20コスト</option>
-        <option value="21+">21以上</option>
+        <option value="21">21コスト</option>
+      </select>
+      <select id="cost-filter-operator" class="lv-number-comparison" aria-label="コストの比較条件">
+        <option value="eq">ちょうど</option>
+        <option value="ge">以上</option>
+        <option value="le">以下</option>
+        <option value="range">範囲</option>
+      </select>
+      <select id="cost-filter-upper" class="lv-number-comparison" aria-label="コストの上限" hidden>
+        <option value="">上限なし</option>
       </select>
     </div>
     <div class="lv-filter-field">
@@ -364,12 +373,30 @@
         <option value="9">9本</option>
         <option value="10">10本</option>
       </select>
+      <select id="blade-filter-operator" class="lv-number-comparison" aria-label="ブレード数の比較条件">
+        <option value="eq">ちょうど</option>
+        <option value="ge">以上</option>
+        <option value="le">以下</option>
+        <option value="range">範囲</option>
+      </select>
+      <select id="blade-filter-upper" class="lv-number-comparison" aria-label="ブレード数の上限" hidden>
+        <option value="">上限なし</option>
+      </select>
     </div>
     <div class="lv-filter-field">
       <label for="live-score-filter">ライブスコア</label>
       <select id="live-score-filter" aria-label="ライブスコア">
           <option value="">すべて</option>
         </select>
+      <select id="live-score-filter-operator" class="lv-number-comparison" aria-label="ライブスコアの比較条件">
+        <option value="eq">ちょうど</option>
+        <option value="ge">以上</option>
+        <option value="le">以下</option>
+        <option value="range">範囲</option>
+      </select>
+      <select id="live-score-filter-upper" class="lv-number-comparison" aria-label="ライブスコアの上限" hidden>
+        <option value="">上限なし</option>
+      </select>
     </div>
   </div>
   <div class="lv-filter-extra">
@@ -393,17 +420,37 @@
           <option value="ALL">ALLハート</option>
         </select>
         <select id="heart-count-filter" aria-label="ハートの個数 1">
-          <option value="1">1個以上</option>
-          <option value="2">2個以上</option>
-          <option value="3">3個以上</option>
-          <option value="4">4個以上</option>
-          <option value="5">5個以上</option>
-          <option value="6">6個以上</option>
+          <optgroup label="以上">
+            <option value="1">1個以上</option>
+            <option value="2">2個以上</option>
+            <option value="3">3個以上</option>
+            <option value="4">4個以上</option>
+            <option value="5">5個以上</option>
+            <option value="6">6個以上</option>
+          </optgroup>
+          <optgroup label="以下">
+            <option value="le:0">0個以下</option>
+            <option value="le:1">1個以下</option>
+            <option value="le:2">2個以下</option>
+            <option value="le:3">3個以下</option>
+            <option value="le:4">4個以下</option>
+            <option value="le:5">5個以下</option>
+            <option value="le:6">6個以下</option>
+          </optgroup>
+          <optgroup label="ちょうど">
+            <option value="eq:0">0個ちょうど</option>
+            <option value="eq:1">1個ちょうど</option>
+            <option value="eq:2">2個ちょうど</option>
+            <option value="eq:3">3個ちょうど</option>
+            <option value="eq:4">4個ちょうど</option>
+            <option value="eq:5">5個ちょうど</option>
+            <option value="eq:6">6個ちょうど</option>
+          </optgroup>
         </select>
       </div>
     </div>
     <button id="lv-add-heart-filter" type="button">＋ 条件を追加</button>
-    <p class="lv-heart-filter-note">指定した色・個数をすべて満たすカード</p>
+    <p class="lv-heart-filter-note">指定した条件すべてに一致（同じ色の「以上」と「以下」で範囲指定）</p>
   </div>
   <div class="lv-filter-blade-heart">
     <label for="blade-heart-filter">ブレードハート</label>
@@ -490,6 +537,11 @@
     background: #f8f9fb;
     color: #222;
     font-size: 16px;
+  }
+  .lv-card-filters select[hidden] { display: none !important; }
+  .lv-card-filters .lv-number-comparison {
+    margin-top: 5px;
+    min-height: 36px;
   }
   .lv-filter-heart-group {
     border-top: 1px solid #e4e6eb;
@@ -920,18 +972,92 @@ function lvRefreshCurrentDeck() {
   }
 }
 
-function lvRefreshScoreFilter() {
-  const select = document.getElementById("live-score-filter");
-  const current = select.value;
-  const values = [...new Set(allCards
-    .filter(card => card.card_type === "ライブ" &&
-      card.score !== null && card.score !== undefined && card.score !== "")
-    .map(card => Number(card.score))
-    .filter(n => Number.isFinite(n) && n >= 0))]
-    .sort((a, b) => a - b);
-  select.replaceChildren(new Option("すべて", ""));
-  for (const score of values) select.add(new Option(score + "点", String(score)));
-  if (values.map(String).includes(current)) select.value = current;
+const LV_NUMERIC_SEARCH_FIELDS = [
+  {id:"cost-filter", key:"cost", kind:"メンバー", unit:"コスト", minimumMax:21},
+  {id:"blade-filter", key:"blade", kind:"メンバー", unit:"本", minimumMax:10},
+  {id:"live-score-filter", key:"score", kind:"ライブ", unit:"点", minimumMax:10}
+];
+
+function lvRefreshNumericFilters() {
+  for (const field of LV_NUMERIC_SEARCH_FIELDS) {
+    const lower = document.getElementById(field.id);
+    const upper = document.getElementById(field.id + "-upper");
+    const current = lower.value, currentUpper = upper.value;
+    const observed = allCards.filter(card => card.card_type === field.kind)
+      .map(card => lvAnalysisNumber(card[field.key])).filter(n => n !== null);
+    // 閾値は実在カードの最大値まで用意する。異常な数値で大量の選択肢を作らない。
+    const max = Math.min(100, Math.max(field.minimumMax, ...observed));
+    const values = [...new Set([...Array.from({length:max+1}, (_,i)=>i), ...observed])]
+      .sort((a,b)=>a-b);
+    lower.replaceChildren(new Option("すべて", ""));
+    upper.replaceChildren(new Option("上限なし", ""));
+    for (const n of values) {
+      lower.add(new Option(n + field.unit, String(n)));
+      upper.add(new Option(n + "以下", String(n)));
+    }
+    lower.value = values.map(String).includes(current) ? current : "";
+    upper.value = values.map(String).includes(currentUpper) ? currentUpper : "";
+    lvUpdateNumericFilter(field.id);
+  }
+  lvRefreshHeartCountOptions();
+}
+
+function lvUpdateNumericFilter(id) {
+  const lower = document.getElementById(id);
+  const upper = document.getElementById(id + "-upper");
+  const isRange = document.getElementById(id + "-operator").value === "range";
+  upper.hidden = !isRange;
+  lower.options[0].textContent = isRange ? "下限なし" : "すべて";
+}
+
+function lvReadNumericSearch(id) {
+  return {
+    lower: document.getElementById(id).value,
+    operator: document.getElementById(id + "-operator").value,
+    upper: document.getElementById(id + "-upper").value
+  };
+}
+
+function lvNumericSearchActive(spec) {
+  return spec.lower !== "" || (spec.operator === "range" && spec.upper !== "");
+}
+
+function lvMatchesNumericSearch(value, spec) {
+  if (!lvNumericSearchActive(spec)) return true;
+  const number = lvAnalysisNumber(value);
+  if (number === null) return false;
+  const lower = spec.lower === "" ? null : Number(spec.lower);
+  const upper = spec.upper === "" ? null : Number(spec.upper);
+  switch (spec.operator) {
+    case "range": return (lower === null || number >= lower) && (upper === null || number <= upper);
+    case "ge": return number >= lower;
+    case "le": return number <= lower;
+    default: return number === lower;
+  }
+}
+
+function lvRefreshHeartCountOptions() {
+  let max = 6;
+  for (const card of allCards) {
+    if (!["メンバー","ライブ"].includes(card.card_type)) continue;
+    const hearts = lvReadMemberHearts(card);
+    if (hearts) max = Math.max(max, ...Object.values(hearts));
+  }
+  max = Math.min(100, max);
+  for (const row of lvHeartFilterRows()) {
+    const select = row.querySelector("select:nth-child(2)");
+    const current = select.value;
+    select.replaceChildren();
+    for (const [op, label, start] of [["ge","以上",1],["le","以下",0],["eq","ちょうど",0]]) {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      for (let n = start; n <= max; n++) {
+        group.append(new Option(n + "個" + label, op === "ge" ? String(n) : op + ":" + n));
+      }
+      select.append(group);
+    }
+    select.value = [...select.options].some(option => option.value === current) ? current : "1";
+  }
 }
 
 const lvHeartKeys = ["赤", "黄", "緑", "青", "紫", "桃", "橙", "無", "ALL"];
@@ -1720,7 +1846,8 @@ function lvUpdateHeartFilterControls() {
     const remove = row.querySelector(".lv-remove-heart-filter");
     if (remove) remove.setAttribute("aria-label", "ハート条件 " + (index + 1) + " を削除");
   });
-  const maxRows = [...document.getElementById("heart-filter").options].filter(o => o.value !== "").length;
+  // 1色に下限と上限を同時指定できるよう、色数の2倍まで追加可能。
+  const maxRows = 2 * [...document.getElementById("heart-filter").options].filter(o => o.value !== "").length;
   document.getElementById("lv-add-heart-filter").disabled = rows.length >= maxRows;
 }
 
@@ -1756,20 +1883,19 @@ function lvResetHeartFilters() {
 function lvReadSearchHeartFilters() {
   return lvHeartFilterRows().map(row => {
     const [color, count] = row.querySelectorAll("select");
-    return {color: color.value, count: Number(count.value)};
+    const [op, n] = count.value.includes(":") ? count.value.split(":") : ["ge", count.value];
+    return {color: color.value, count: Number(n), operator: op};
   }).filter(row => row.color !== "");
 }
 
 function lvMatchesSearchHearts(card, filters) {
   if (!filters.length) return true;
-  const raw = String(card.hearts?.raw || "").normalize("NFKC");
-  const counts = new Map();
-  for (const match of raw.matchAll(/(ALL|[赤黄緑青紫桃])\s*\+?(\d*)/g)) {
-    const color = match[1];
-    const amount = match[2] === "" ? 1 : Number(match[2]);
-    counts.set(color, (counts.get(color) || 0) + amount);
-  }
-  return filters.every(({color, count}) => (counts.get(color) || 0) >= count);
+  if (!["メンバー","ライブ"].includes(card.card_type)) return false;
+  const counts = lvReadMemberHearts(card);
+  if (!counts) return false;
+  return filters.every(({color, count, operator}) => lvMatchesNumericSearch(counts[color] ?? 0, {
+    lower: String(count), upper: "", operator
+  }));
 }
 
 function lvResetSearch() {
@@ -1778,6 +1904,11 @@ function lvResetSearch() {
     document.getElementById(id).value = "";
   }
   lvResetHeartFilters();
+  for (const field of LV_NUMERIC_SEARCH_FIELDS) {
+    document.getElementById(field.id + "-operator").value = "eq";
+    document.getElementById(field.id + "-upper").value = "";
+    lvUpdateNumericFilter(field.id);
+  }
   document.getElementById("lv-sort").value = "standard";
   document.getElementById("lv-sort-direction").value = "asc";
   renderCards();
@@ -1863,13 +1994,13 @@ const effectTerms = lvEffectTerms(document.getElementById("lv-effect-search").va
 
 const selectedKind = document.getElementById("kind-filter").value;
 
-const selectedCost = document.getElementById("cost-filter").value;
+const selectedCost = lvReadNumericSearch("cost-filter");
 
-const selectedBlade = document.getElementById("blade-filter").value;
+const selectedBlade = lvReadNumericSearch("blade-filter");
 
  const selectedHearts = lvReadSearchHeartFilters();
 const selectedSeries = document.getElementById("series-filter").value;
-const selectedScore = document.getElementById("live-score-filter").value;
+const selectedScore = lvReadNumericSearch("live-score-filter");
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
 const selectedBladeHeartCount = 1;
 const selectedExpansion = document.getElementById("lv-expansion-filter").value;
@@ -1891,29 +2022,17 @@ String(card.card_type || "") === selectedKind;
     String(card.name || "").toLowerCase().includes(keyword) ||
     String(card.card_number || "").toLowerCase().includes(keyword);
 
-  const cardCost = lvAnalysisNumber(card.cost);
-  const matchesCost =
-    selectedCost === "" ||
-    (card.card_type === "メンバー" &&
-      cardCost !== null &&
-      (selectedCost === "21+" ? cardCost >= 21 : cardCost === Number(selectedCost)));
-
-  const matchesBlade =
-  selectedBlade === "" ||
-  (card.blade !== null &&
-    card.blade !== undefined &&
-    card.blade !== "" &&
-    Number(card.blade) === Number(selectedBlade));
-
+  const matchesCost = !lvNumericSearchActive(selectedCost) ||
+    (card.card_type === "メンバー" && lvMatchesNumericSearch(card.cost, selectedCost));
+  const matchesBlade = !lvNumericSearchActive(selectedBlade) ||
+    (card.card_type === "メンバー" && lvMatchesNumericSearch(card.blade, selectedBlade));
 
 const matchesHeart = lvMatchesSearchHearts(card, selectedHearts);
 
   
 
-const matchesScore = selectedScore === "" ||
-  (card.card_type === "ライブ" && card.score !== null &&
-   card.score !== undefined && card.score !== "" &&
-   Number(card.score) === Number(selectedScore));
+const matchesScore = !lvNumericSearchActive(selectedScore) ||
+  (card.card_type === "ライブ" && lvMatchesNumericSearch(card.score, selectedScore));
 const matchesBladeHeart = lvMatchesBladeHeart(card, selectedBladeHeart, selectedBladeHeartCount);
 
 return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHeart &&
@@ -2018,7 +2137,7 @@ element.addEventListener("click", () => {
           offset += pageSize;
         }
 
-        lvRefreshScoreFilter();
+        lvRefreshNumericFilters();
         lvRefreshExpansionFilter();
         renderCards();
         renderDeck();
@@ -2040,12 +2159,17 @@ element.addEventListener("click", () => {
       lvAppendCards(start);
     });
     
-document.getElementById("cost-filter").addEventListener("change", renderCards);
+for (const {id} of LV_NUMERIC_SEARCH_FIELDS) {
+  document.getElementById(id).addEventListener("change", renderCards);
+  document.getElementById(id + "-operator").addEventListener("change", () => {
+    lvUpdateNumericFilter(id);
+    renderCards();
+  });
+  document.getElementById(id + "-upper").addEventListener("change", renderCards);
+}
 document.getElementById("unit-filter")
   .addEventListener("change", renderCards);
 document.getElementById("series-filter")
-  .addEventListener("change", renderCards);
-document.getElementById("blade-filter")
   .addEventListener("change", renderCards);
 document.getElementById("lv-add-heart-filter").addEventListener("click", lvAddHeartFilter);
 document.getElementById("lv-heart-filter-rows").addEventListener("change", renderCards);
@@ -2204,7 +2328,7 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
 document.getElementById("lv-reset-search").addEventListener("click", lvResetSearch);
-for (const id of ["live-score-filter", "blade-heart-filter", "lv-expansion-filter", "lv-sort", "lv-sort-direction"]) {
+for (const id of ["blade-heart-filter", "lv-expansion-filter", "lv-sort", "lv-sort-direction"]) {
   document.getElementById(id).addEventListener("change", renderCards);
 }
 function showCardDetail(card, originCard = null) {
