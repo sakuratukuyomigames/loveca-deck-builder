@@ -802,6 +802,14 @@
     cursor: pointer;
   }
   .lv-effect-detail div { padding: 0 12px 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+  .lv-effect-heart {
+    font-family: Arial, "Helvetica Neue", sans-serif;
+    font-variant-emoji: text;
+    font-size: 1.18em;
+    font-weight: 700;
+    white-space: nowrap;
+    vertical-align: baseline;
+  }
   .lv-card-detail-back {
     min-width: 112px;
     min-height: 44px;
@@ -1752,6 +1760,38 @@ function lvEffectText(card) {
   return /^[-－―—–]+$/.test(text) ? "" : text;
 }
 
+// 基本ハートは表示時だけ色付きの文字記号にする。検索用の原文は変更しない。
+const lvEffectHeartColors = {
+  "01": ["桃", "#d72879"], "02": ["赤", "#d62230"],
+  "03": ["黄", "#b58700"], "04": ["緑", "#198c40"],
+  "05": ["青", "#008dbb"], "06": ["紫", "#8232a0"]
+};
+const lvEffectHeartPattern = /[\[［](?:heart_?(0[1-6])|([桃赤黄緑青紫])ハート)[\]］]/gi;
+
+function lvAppendEffectText(container, text) {
+  const value = String(text || "");
+  let start = 0;
+  for (const match of value.matchAll(lvEffectHeartPattern)) {
+    if (match.index > start) {
+      container.append(document.createTextNode(value.slice(start, match.index)));
+    }
+    const info = match[1] ? lvEffectHeartColors[match[1]] :
+      Object.values(lvEffectHeartColors).find(entry => entry[0] === match[2]);
+    const heart = document.createElement("span");
+    heart.className = "lv-effect-heart";
+    heart.style.color = info[1];
+    heart.setAttribute("role", "img");
+    heart.setAttribute("aria-label", info[0] + "ハート");
+    heart.title = info[0] + "ハート";
+    heart.textContent = "♥\uFE0E";
+    container.append(heart);
+    start = match.index + match[0].length;
+  }
+  if (start < value.length) {
+    container.append(document.createTextNode(value.slice(start)));
+  }
+}
+
 function lvNormalizeEffect(text) {
   return String(text || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 }
@@ -1793,7 +1833,16 @@ function lvEffectPreview(card, terms) {
     return terms.some(term => lvMatchesEffectTerm(lvNormalizeEffect(s), term));
   });
   const preview = (matching || text).replace(/\s+/g, " ");
-  return preview.length > 160 ? preview.slice(0, 160) + "…" : preview;
+  if (preview.length <= 160) return preview;
+  // プレビューの切り詰めでハートコードが途中で分断されないようにする。
+  let end = 160;
+  for (const match of preview.matchAll(lvEffectHeartPattern)) {
+    if (match.index < end && match.index + match[0].length > end) {
+      end = match.index + match[0].length;
+      break;
+    }
+  }
+  return end < preview.length ? preview.slice(0, end) + "…" : preview;
 }
 
 // 公式の収録商品マスターと商品発売日（2026-12-13取得）。
@@ -2231,7 +2280,7 @@ element.addEventListener("click", () => {
         if (lvActiveEffectTerms.length) {
           const preview = document.createElement("div");
           preview.className = "lv-effect-preview";
-          preview.textContent = lvEffectPreview(card, lvActiveEffectTerms);
+          lvAppendEffectText(preview, lvEffectPreview(card, lvActiveEffectTerms));
           element.append(preview);
         }
         container.append(element);
@@ -2587,8 +2636,8 @@ updateQuantity();
   const effectTitle = document.createElement("summary");
   effectTitle.textContent = "効果テキスト";
   const effectBody = document.createElement("div");
-  effectBody.textContent = lvEffectText(card) ||
-    (card.effect_text == null ? "効果テキスト未取得" : "効果テキストなし");
+  lvAppendEffectText(effectBody, lvEffectText(card) ||
+    (card.effect_text == null ? "効果テキスト未取得" : "効果テキストなし"));
   effect.append(effectTitle, effectBody);
 
   modal.append(close, title, image, info, quantity, effect);
