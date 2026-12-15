@@ -380,66 +380,29 @@
   </div>
   <div class="lv-filter-heart-group">
     <label for="heart-filter">ハート（所持・必要）</label>
-    <div class="lv-filter-heart-row">
-      <select id="heart-filter" aria-label="ハートの色 1">
-        <option value="">指定なし</option>
-        <option value="赤">赤ハート</option>
-        <option value="黄">黄ハート</option>
-        <option value="緑">緑ハート</option>
-        <option value="青">青ハート</option>
-        <option value="紫">紫ハート</option>
-        <option value="桃">桃ハート</option>
-        <option value="ALL">ALLハート</option>
-      </select>
-      <select id="heart-count-filter" aria-label="ハートの個数 1">
-        <option value="1">1個以上</option>
-        <option value="2">2個以上</option>
-        <option value="3">3個以上</option>
-        <option value="4">4個以上</option>
-        <option value="5">5個以上</option>
-        <option value="6">6個以上</option>
-      </select>
+    <div id="lv-heart-filter-rows">
+      <div class="lv-filter-heart-row">
+        <select id="heart-filter" aria-label="ハートの色 1">
+          <option value="">指定なし</option>
+          <option value="赤">赤ハート</option>
+          <option value="黄">黄ハート</option>
+          <option value="緑">緑ハート</option>
+          <option value="青">青ハート</option>
+          <option value="紫">紫ハート</option>
+          <option value="桃">桃ハート</option>
+          <option value="ALL">ALLハート</option>
+        </select>
+        <select id="heart-count-filter" aria-label="ハートの個数 1">
+          <option value="1">1個以上</option>
+          <option value="2">2個以上</option>
+          <option value="3">3個以上</option>
+          <option value="4">4個以上</option>
+          <option value="5">5個以上</option>
+          <option value="6">6個以上</option>
+        </select>
+      </div>
     </div>
-    <div class="lv-filter-heart-row">
-      <select id="heart-filter-2" aria-label="ハートの色 2">
-        <option value="">指定なし</option>
-        <option value="赤">赤ハート</option>
-        <option value="黄">黄ハート</option>
-        <option value="緑">緑ハート</option>
-        <option value="青">青ハート</option>
-        <option value="紫">紫ハート</option>
-        <option value="桃">桃ハート</option>
-        <option value="ALL">ALLハート</option>
-      </select>
-      <select id="heart-count-filter-2" aria-label="ハートの個数 2">
-        <option value="1">1個以上</option>
-        <option value="2">2個以上</option>
-        <option value="3">3個以上</option>
-        <option value="4">4個以上</option>
-        <option value="5">5個以上</option>
-        <option value="6">6個以上</option>
-      </select>
-    </div>
-    <div class="lv-filter-heart-row">
-      <select id="heart-filter-3" aria-label="ハートの色 3">
-        <option value="">指定なし</option>
-        <option value="赤">赤ハート</option>
-        <option value="黄">黄ハート</option>
-        <option value="緑">緑ハート</option>
-        <option value="青">青ハート</option>
-        <option value="紫">紫ハート</option>
-        <option value="桃">桃ハート</option>
-        <option value="ALL">ALLハート</option>
-      </select>
-      <select id="heart-count-filter-3" aria-label="ハートの個数 3">
-        <option value="1">1個以上</option>
-        <option value="2">2個以上</option>
-        <option value="3">3個以上</option>
-        <option value="4">4個以上</option>
-        <option value="5">5個以上</option>
-        <option value="6">6個以上</option>
-      </select>
-    </div>
+    <button id="lv-add-heart-filter" type="button">＋ 条件を追加</button>
     <p class="lv-heart-filter-note">指定した色・個数をすべて満たすカード</p>
   </div>
   <div class="lv-filter-blade-heart">
@@ -537,7 +500,28 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 110px);
     gap: 8px;
   }
-  .lv-filter-heart-row + .lv-filter-heart-row { margin-top: 6px; }
+  .lv-filter-heart-row + .lv-filter-heart-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 110px) 40px;
+    margin-top: 6px;
+  }
+  #lv-add-heart-filter, .lv-remove-heart-filter {
+    box-sizing: border-box;
+    min-height: 40px;
+    border: 1px solid #d6d9e0;
+    border-radius: 8px;
+    background: #fff;
+    color: #a82064;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #lv-add-heart-filter { width: 100%; margin-top: 6px; padding: 6px 10px; font-size: 14px; }
+  #lv-add-heart-filter:disabled { color: #777; opacity: .65; cursor: default; }
+  .lv-remove-heart-filter { padding: 0; font-size: 20px; }
+  #lv-add-heart-filter:focus-visible, .lv-remove-heart-filter:focus-visible {
+    outline: 2px solid #a82064;
+    outline-offset: 2px;
+  }
   .lv-heart-filter-note { margin: 6px 0 0; font-size: 12px; color: #666; }
   .lv-filter-blade-heart {
     border-top: 1px solid #e4e6eb;
@@ -1722,17 +1706,58 @@ function lvSortSearchResults(cards) {
   }).map(row=>row.card);
 }
 
-const LV_HEART_FILTER_ROWS = [
-  ["heart-filter", "heart-count-filter"],
-  ["heart-filter-2", "heart-count-filter-2"],
-  ["heart-filter-3", "heart-count-filter-3"]
-];
+let lvHeartFilterNextId = 2;
+
+function lvHeartFilterRows() {
+  return [...document.querySelectorAll("#lv-heart-filter-rows > .lv-filter-heart-row")];
+}
+
+function lvUpdateHeartFilterControls() {
+  const rows = lvHeartFilterRows();
+  rows.forEach((row, index) => {
+    row.querySelector("select:first-child").setAttribute("aria-label", "ハートの色 " + (index + 1));
+    row.querySelector("select:nth-child(2)").setAttribute("aria-label", "ハートの個数 " + (index + 1));
+    const remove = row.querySelector(".lv-remove-heart-filter");
+    if (remove) remove.setAttribute("aria-label", "ハート条件 " + (index + 1) + " を削除");
+  });
+  const maxRows = [...document.getElementById("heart-filter").options].filter(o => o.value !== "").length;
+  document.getElementById("lv-add-heart-filter").disabled = rows.length >= maxRows;
+}
+
+function lvAddHeartFilter() {
+  const add = document.getElementById("lv-add-heart-filter");
+  if (add.disabled) return;
+  const row = lvHeartFilterRows()[0].cloneNode(true);
+  const id = lvHeartFilterNextId++;
+  const [color, count] = row.querySelectorAll("select");
+  color.id = "heart-filter-" + id;
+  count.id = "heart-count-filter-" + id;
+  color.value = "";
+  count.value = "1";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "lv-remove-heart-filter";
+  remove.textContent = "×";
+  row.append(remove);
+  document.getElementById("lv-heart-filter-rows").append(row);
+  lvUpdateHeartFilterControls();
+}
+
+function lvResetHeartFilters() {
+  const [first, ...rest] = lvHeartFilterRows();
+  for (const row of rest) row.remove();
+  const [color, count] = first.querySelectorAll("select");
+  color.value = "";
+  count.value = "1";
+  lvHeartFilterNextId = 2;
+  lvUpdateHeartFilterControls();
+}
 
 function lvReadSearchHeartFilters() {
-  return LV_HEART_FILTER_ROWS.map(([colorId, countId]) => ({
-    color: document.getElementById(colorId).value,
-    count: Number(document.getElementById(countId).value)
-  })).filter(row => row.color !== "");
+  return lvHeartFilterRows().map(row => {
+    const [color, count] = row.querySelectorAll("select");
+    return {color: color.value, count: Number(count.value)};
+  }).filter(row => row.color !== "");
 }
 
 function lvMatchesSearchHearts(card, filters) {
@@ -1752,10 +1777,7 @@ function lvResetSearch() {
     "live-score-filter","blade-heart-filter","lv-expansion-filter","search","lv-effect-search"]) {
     document.getElementById(id).value = "";
   }
-  for (const [colorId, countId] of LV_HEART_FILTER_ROWS) {
-    document.getElementById(colorId).value = "";
-    document.getElementById(countId).value = "1";
-  }
+  lvResetHeartFilters();
   document.getElementById("lv-sort").value = "standard";
   document.getElementById("lv-sort-direction").value = "asc";
   renderCards();
@@ -2025,10 +2047,16 @@ document.getElementById("series-filter")
   .addEventListener("change", renderCards);
 document.getElementById("blade-filter")
   .addEventListener("change", renderCards);
-for (const [colorId, countId] of LV_HEART_FILTER_ROWS) {
-  document.getElementById(colorId).addEventListener("change", renderCards);
-  document.getElementById(countId).addEventListener("change", renderCards);
-}
+document.getElementById("lv-add-heart-filter").addEventListener("click", lvAddHeartFilter);
+document.getElementById("lv-heart-filter-rows").addEventListener("change", renderCards);
+document.getElementById("lv-heart-filter-rows").addEventListener("click", event => {
+  const remove = event.target.closest(".lv-remove-heart-filter");
+  if (!remove) return;
+  remove.closest(".lv-filter-heart-row").remove();
+  lvUpdateHeartFilterControls();
+  renderCards();
+});
+lvUpdateHeartFilterControls();
     loadDeck();
     renderDeck();
     
