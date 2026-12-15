@@ -46,6 +46,83 @@
       line-height: 1.35;
       min-width: 0;
     }
+    #lv-header-actions {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 6px;
+    }
+    #lv-usage-button {
+      appearance: none;
+      box-sizing: border-box;
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid #ffffffa0;
+      border-radius: 10px;
+      background: #ffffff24;
+      color: #fff;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    @media (max-width: 360px) {
+      #lv-site-header { padding-left: 12px; padding-right: 12px; }
+      .lv-header-inner { gap: 6px; }
+      #lv-header-actions { gap: 4px; }
+      #lv-usage-button, #loveca-auth #la-title { padding-left: 7px; padding-right: 7px; }
+    }
+    #lv-usage-dialog {
+      box-sizing: border-box;
+      width: min(460px, calc(100% - 32px));
+      max-height: min(85vh, 720px);
+      max-height: min(85dvh, 720px);
+      padding: 0;
+      border: 1px solid #e1e3e9;
+      border-radius: 16px;
+      background: #fff;
+      color: #222;
+      overflow: auto;
+      font: 14px/1.7 sans-serif;
+      box-shadow: 0 12px 40px #26132226;
+    }
+    #lv-usage-dialog:not([open]) { display: none; }
+    #lv-usage-dialog::backdrop { background: #20202b75; }
+    .lv-usage-heading {
+      position: sticky;
+      top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #fff;
+      border-bottom: 1px solid #f0d6e5;
+      z-index: 1;
+    }
+    .lv-usage-heading h2 { margin: 0; font-size: 19px; }
+    .lv-usage-body { padding: 14px 16px 18px; }
+    .lv-usage-body p { margin: 0 0 12px; }
+    .lv-usage-body h3 { font-size: 15px; color: #a82064; margin: 14px 0 4px; }
+    .lv-usage-body h3:first-of-type { margin-top: 0; }
+    .lv-usage-body a { color: #a82064; text-decoration: underline; }
+    #lv-usage-close {
+      min-height: 44px;
+      padding: 8px 14px;
+      border: 1px solid #d6d9e0;
+      border-radius: 9px;
+      background: #f5f6fa;
+      color: #333;
+      font: 700 14px sans-serif;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    #lv-usage-button:focus-visible, #lv-usage-close:focus-visible {
+      outline: 2px solid #92205a;
+      outline-offset: 2px;
+    }
     #loveca-auth {
       position: relative;
       flex: 0 0 auto;
@@ -223,8 +300,48 @@
   <header id="lv-site-header">
     <div class="lv-header-inner" id="lv-header-inner">
       <h1 class="lv-site-title">ラブカ デッキビルダー</h1>
+      <div id="lv-header-actions">
+        <button type="button" id="lv-usage-button" aria-haspopup="dialog" aria-controls="lv-usage-dialog">使用上の注意</button>
+      </div>
     </div>
   </header>
+  <dialog id="lv-usage-dialog" aria-labelledby="lv-usage-title">
+    <div class="lv-usage-heading">
+      <h2 id="lv-usage-title">使用上の注意</h2>
+      <button type="button" id="lv-usage-close" autofocus>閉じる</button>
+    </div>
+    <div class="lv-usage-body">
+      <h3>このツールについて</h3>
+      <p>本サイトは個人が制作・運営する非公式のデッキ構築支援ツールです。公式サービスではありません。カード画像・名称などの権利は各権利者に帰属します。</p>
+      <h3>カード情報・大会での使用</h3>
+      <p>カードの効果、ラブカポイント（規制ポイント）などの情報には誤りや更新の遅れが生じる場合があります。大会参加前には必ず<a href="https://llofficial-cardgame.com/" target="_blank" rel="noopener noreferrer">公式サイト</a>の最新情報と大会規定を確認してください。デッキの作成や保存だけで大会へのデッキ登録が完了するわけではありません。</p>
+      <h3>アカウント・デッキの保存</h3>
+      <p>ログイン・クラウド保存には外部サービス（Supabase）を使用しています。メールアドレスやパスワードを他人と共有しないでください。不具合やデータ消失に備え、重要なデッキはバックアップをおすすめします。</p>
+      <h3>デッキの共有</h3>
+      <p>共有用URLにはデッキ名・カード番号・枚数が含まれ、URLを知っている人はログインせずに閲覧できます。発行済みの共有URLは無効化できないため、公開したくない構築や個人情報を含むデッキ名の共有にはご注意ください。</p>
+      <h3>試験公開・不具合について</h3>
+      <p>現在は試験公開中です。端末によって動作が異なる場合があり、機能の変更や一時停止もあり得ます。不具合や改善要望はご紹介者を通じて制作者までお知らせください。</p>
+    </div>
+  </dialog>
+  <script>
+  (() => {
+    const dialog = document.getElementById("lv-usage-dialog");
+    const trigger = document.getElementById("lv-usage-button");
+    const close = document.getElementById("lv-usage-close");
+    trigger.addEventListener("click", () => {
+      const account = document.getElementById("loveca-auth");
+      if (account) account.open = false;
+      if (!dialog.open) dialog.showModal();
+    });
+    close.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => {
+      if (event.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+    });
+    dialog.addEventListener("close", () => trigger.focus({preventScroll: true}));
+  })();
+  </script>
   <main>
     <nav id="lv-main-nav" aria-label="メインナビゲーション">
       <button type="button" id="show-search" data-page="search" aria-current="page" aria-controls="search-page">カード検索</button>
@@ -3327,7 +3444,7 @@ const validDecks = obj =>
     </form>
     </div>`;
 
-  document.getElementById("lv-header-inner").append(panel);
+  document.getElementById("lv-header-actions").append(panel);
   document.addEventListener("click", event => {
     if (panel.open && !panel.contains(event.target)) panel.open = false;
   });
