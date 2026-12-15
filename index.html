@@ -2167,6 +2167,34 @@ function lvMatchesSeries(card, selectedSeries) {
   return names.some(name => LV_SERIES_MEMBERS[selectedSeries].has(name));
 }
 
+// シリーズの選択に合わせて、ユニットの候補を切り替える。
+const LV_UNIT_SERIES = {
+  "PL!-": ["Printemps","lily white","BiBi","A-RISE"],
+  "PL!S-": ["CYaRon!","AZALEA","Guilty Kiss","Saint Snow"],
+  "PL!N-": ["DiverDiva","A・ZU・NA","QU4RTZ","R3BIRTH"],
+  "PL!SP-": ["CatChu!","KALEIDOSCORE","5yncri5e!","Sunny Passion"],
+  "PL!HS-": ["スリーズブーケ","DOLLCHESTRA","みらくらぱーく！","Edel Note"],
+  "IKZL-": [],
+  "LL-": ["AiScReam"],
+};
+const LV_UNIT_OPTIONS = Array.from(document.getElementById("unit-filter").options,
+  option => ({value: option.value, label: option.text}));
+const LV_KNOWN_UNITS = new Set(LV_UNIT_OPTIONS.map(option => option.value)
+  .filter(value => value !== "" && value !== "__other__"));
+let lvLastUnitSeries = null;
+
+function lvSyncUnitFilter(selectedSeries) {
+  if (lvLastUnitSeries === selectedSeries) return;
+  const unitFilter = document.getElementById("unit-filter");
+  const previous = unitFilter.value;
+  const allowedUnits = new Set(LV_UNIT_SERIES[selectedSeries] || []);
+  const available = LV_UNIT_OPTIONS.filter(option => selectedSeries === "" ||
+    option.value === "" || option.value === "__other__" || allowedUnits.has(option.value));
+  unitFilter.replaceChildren(...available.map(option => new Option(option.label, option.value)));
+  unitFilter.value = available.some(option => option.value === previous) ? previous : "";
+  lvLastUnitSeries = selectedSeries;
+}
+
 function renderCards() {
       const keyword = document.getElementById("search")
   .value.trim().toLowerCase();
@@ -2185,10 +2213,9 @@ const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
 const selectedBladeHeartCount = 1;
 const selectedExpansion = document.getElementById("lv-expansion-filter").value;
 const selectedPoints = document.getElementById("lv-point-filter").value;
-const unitFilter = document.getElementById("unit-filter");
-const selectedUnit = unitFilter.value;
-const knownUnits = new Set(Array.from(unitFilter.options, option => option.value)
-  .filter(value => value !== "" && value !== "__other__"));
+lvSyncUnitFilter(selectedSeries);
+const selectedUnit = document.getElementById("unit-filter").value;
+const knownUnits = LV_KNOWN_UNITS;
 const filtered = allCards.filter(card => {
   if (selectedPoints === "restricted" ? lvCardPoints(card) === 0 :
       selectedPoints !== "" && lvCardPoints(card) !== Number(selectedPoints)) return false;
