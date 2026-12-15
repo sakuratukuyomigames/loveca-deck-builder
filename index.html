@@ -471,6 +471,19 @@
       </select>
   </div>
   <div class="lv-filter-extra">
+    <label for="lv-point-filter">ラブカポイント</label>
+    <select id="lv-point-filter">
+      <option value="">すべて</option>
+      <option value="restricted">規制対象のみ</option>
+      <option value="0">0pt（対象外）</option>
+      <option value="1">1pt</option>
+      <option value="2">2pt</option>
+      <option value="3">3pt</option>
+      <option value="4">4pt</option>
+      <option value="5">5pt</option>
+    </select>
+  </div>
+  <div class="lv-filter-extra">
     <div class="lv-sort-row">
       <div>
         <label for="lv-sort">並び替え</label>
@@ -593,6 +606,25 @@
   #lv-deck-completion { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #a16207; overflow-wrap: anywhere; }
   #lv-deck-completion[data-complete="true"] { color: #16803c; }
   #lv-deck-completion[data-over="true"] { color: #b91c1c; }
+  #lv-deck-points { background:#fff; border:1px solid #e3e5eb; border-radius:10px; margin:0 0 8px; color:#3b414d; }
+  #lv-deck-points[data-over="true"] { border-color:#dc2626; background:#fff5f5; color:#b91c1c; }
+  #lv-deck-points > summary { display:flex; align-items:center; gap:8px; padding:10px 12px; cursor:pointer; font-size:13px; list-style:none; flex-wrap:wrap; }
+  #lv-deck-points > summary::-webkit-details-marker { display:none; }
+  #lv-deck-points > summary:after { content:"▾"; margin-left:auto; }
+  #lv-deck-points[open] > summary:after { content:"▴"; }
+  #lv-deck-points > summary strong { font-size:17px; color:#a82064; }
+  #lv-deck-points[data-over="true"] > summary strong { color:#b91c1c; }
+  .lv-point-remaining { font-size:12px; font-weight:700; }
+  .lv-point-breakdown { padding:0 12px 10px; font-size:12px; }
+  .lv-point-breakdown > div { display:flex; align-items:baseline; justify-content:space-between; gap:8px; border-top:1px solid #e5e7eb; padding:6px 0; }
+  .lv-point-breakdown > div span { min-width:0; overflow-wrap:anywhere; }
+  .lv-point-breakdown > div strong { white-space:nowrap; }
+  .lv-point-breakdown a { display:inline-block; margin-top:5px; color:#a82064; }
+  .lv-point-badge { display:inline-block; width:fit-content; font-weight:700; font-size:12px; line-height:1.3; color:#a82064; background:#fff0f7; padding:3px 7px; border:1px solid #efb1d0; border-radius:5px; margin-top:5px; }
+  #deck-list .lv-point-badge { position:absolute; left:2px; top:2px; margin:0; padding:2px 5px; box-shadow:0 1px 4px #0003; pointer-events:none; }
+  .lv-point-detail-total { margin:6px 0 0; font-size:13px; font-weight:700; color:#555; }
+  .lv-point-detail-total[data-over="true"], .lv-point-saved[data-over="true"] { color:#b91c1c; }
+  .lv-point-saved { font-size:13px; font-weight:700; color:#555; margin-top:6px; }
   @media (max-width: 360px) {
     .lv-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -830,6 +862,105 @@
 
     let allCards = [];
 let deck = [];
+
+// ラブカポイントシステム：2026年8月8日施行。公式のカード番号（レアリティ部分を除く）で管理。
+// https://llofficial-cardgame.com/lovecapointsystem/
+const LV_POINT_LIMIT = 9;
+const LV_POINT_EFFECTIVE = "2026-08-08";
+const LV_POINT_SOURCE = "https://llofficial-cardgame.com/lovecapointsystem/";
+const LV_RESTRICTION_POINTS = new Map([
+  ["LL-BP2-001", 5],
+  ["PL!N-BP1-003", 4],
+  ["PL!N-BP1-012", 3],
+  ["PL!N-BP1-002", 2],
+  ["PL!N-SD1-008", 2],
+  ["PL!HS-BP2-014", 2],
+  ["PL!N-PB1-011", 2],
+  ["PL!SP-BP1-005", 1],
+  ["PL!N-BP1-029", 1],
+  ["PL!SP-SD1-019", 1],
+  ["PL!SP-SD1-020", 1],
+  ["PL!SP-PB1-014", 1],
+  ["PL!N-BP3-030", 1],
+  ["PL!N-BP4-030", 1]
+]);
+function lvPointBase(number) {
+  const normalized = String(number ?? "").normalize("NFKC").trim().toUpperCase();
+  return LV_RESTRICTION_POINTS.has(normalized) ? normalized : normalized.replace(/-[^-]+$/, "");
+}
+function lvCardPoints(card) {
+  if (!card || card.card_type === "エネルギー") return 0;
+  return LV_RESTRICTION_POINTS.get(lvPointBase(card.card_number)) ?? 0;
+}
+function lvPointSummary(cards) {
+  const groups = new Map();
+  let total = 0;
+  for (const card of Array.isArray(cards) ? cards : []) {
+    const points = lvCardPoints(card);
+    if (!points) continue;
+    total += points;
+    const base = lvPointBase(card.card_number);
+    if (!groups.has(base)) groups.set(base, {name:card.name || base, base, points, count:0});
+    groups.get(base).count++;
+  }
+  return {total, over:Math.max(0,total-LV_POINT_LIMIT), remaining:Math.max(0,LV_POINT_LIMIT-total),
+    rows:[...groups.values()].sort((a,b)=>b.points-a.points||a.base.localeCompare(b.base))};
+}
+function lvPointText(total) {
+  return "ラブカポイント " + total + "/" + LV_POINT_LIMIT + "pt" +
+    (total > LV_POINT_LIMIT ? "（" + (total-LV_POINT_LIMIT) + "pt超過）" : "");
+}
+function lvPointBadge(card) {
+  const points = lvCardPoints(card);
+  if (!points) return null;
+  const badge = document.createElement("span");
+  badge.className = "lv-point-badge";
+  badge.textContent = points + "pt";
+  badge.title = "ラブカポイント：" + points + "pt／枚";
+  return badge;
+}
+function lvRenderPointSummary(cards, after) {
+  const result = lvPointSummary(cards);
+  let box = document.getElementById("lv-deck-points");
+  if (!box) {
+    box = document.createElement("details");
+    box.id = "lv-deck-points";
+    after.after(box);
+  }
+  box.dataset.over = String(result.over > 0);
+  const heading = document.createElement("summary");
+  const label = document.createElement("span");
+  label.textContent = "ラブカポイント";
+  const count = document.createElement("strong");
+  count.textContent = result.total + "/" + LV_POINT_LIMIT + "pt";
+  const remaining = document.createElement("span");
+  remaining.className = "lv-point-remaining";
+  remaining.textContent = result.over ? result.over + "pt超過" : "残り" + result.remaining + "pt";
+  heading.append(label,count,remaining);
+  const content = document.createElement("div");
+  content.className = "lv-point-breakdown";
+  if (!result.rows.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "規制対象カードなし";
+    content.append(empty);
+  }
+  for (const row of result.rows) {
+    const line = document.createElement("div");
+    const name = document.createElement("span");
+    name.textContent = row.name;
+    const value = document.createElement("strong");
+    value.textContent = row.points + "pt × " + row.count + "枚 = " + row.points*row.count + "pt";
+    line.append(name,value);
+    content.append(line);
+  }
+  const source = document.createElement("a");
+  source.href = LV_POINT_SOURCE;
+  source.target = "_blank";
+  source.rel = "noopener noreferrer";
+  source.textContent = "公式規制一覧（" + LV_POINT_EFFECTIVE + "施行）";
+  content.append(source);
+  box.replaceChildren(heading,content);
+}
 function lvSetMainNav(page) {
   for (const button of document.querySelectorAll("#lv-main-nav button[data-page]")) {
     if (button.dataset.page === page) button.setAttribute("aria-current", "page");
@@ -1507,6 +1638,7 @@ completion.dataset.over = String(differences.some(([,count,max]) => count > max)
 completion.textContent = exact ? "構築完了（枚数）" :
   "未完成" + (differences.length ? "：" + differences.map(([label,count,max]) =>
     label + Math.abs(count-max) + "枚" + (count > max ? "超過" : "不足")).join("・") : "：カード種類を確認");
+lvRenderPointSummary(deck, completion);
 renderDeckStats();
 list.replaceChildren();
 
@@ -1580,6 +1712,8 @@ badge.style.cssText =
   "position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,0.85);color:white;font-size:16px;font-weight:bold;padding:3px 8px;border-radius:5px;pointer-events:none;";
 
 item.append(badge);
+const pointBadge = lvPointBadge(card);
+if (pointBadge) item.append(pointBadge);
 list.append(item);
 
   }
@@ -1900,7 +2034,7 @@ function lvMatchesSearchHearts(card, filters) {
 
 function lvResetSearch() {
   for (const id of ["kind-filter","series-filter","unit-filter","cost-filter","blade-filter",
-    "live-score-filter","blade-heart-filter","lv-expansion-filter","search","lv-effect-search"]) {
+    "live-score-filter","blade-heart-filter","lv-expansion-filter","lv-point-filter","search","lv-effect-search"]) {
     document.getElementById(id).value = "";
   }
   lvResetHeartFilters();
@@ -2004,11 +2138,14 @@ const selectedScore = lvReadNumericSearch("live-score-filter");
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
 const selectedBladeHeartCount = 1;
 const selectedExpansion = document.getElementById("lv-expansion-filter").value;
+const selectedPoints = document.getElementById("lv-point-filter").value;
 const unitFilter = document.getElementById("unit-filter");
 const selectedUnit = unitFilter.value;
 const knownUnits = new Set(Array.from(unitFilter.options, option => option.value)
   .filter(value => value !== "" && value !== "__other__"));
 const filtered = allCards.filter(card => {
+  if (selectedPoints === "restricted" ? lvCardPoints(card) === 0 :
+      selectedPoints !== "" && lvCardPoints(card) !== Number(selectedPoints)) return false;
   if (selectedExpansion && lvCardProduct(card).code !== selectedExpansion) return false;
   if (!lvMatchesSeries(card, selectedSeries)) return false;
   if (!lvMatchesUnit(card, selectedUnit, knownUnits)) return false;
@@ -2093,6 +2230,8 @@ element.addEventListener("click", () => {
         image.style.marginBottom = "8px";
 
         element.append(image, number, name, details);
+        const pointBadge = lvPointBadge(card);
+        if (pointBadge) element.append(pointBadge);
         if (lvActiveEffectTerms.length) {
           const preview = document.createElement("div");
           preview.className = "lv-effect-preview";
@@ -2328,7 +2467,7 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
 document.getElementById("lv-reset-search").addEventListener("click", lvResetSearch);
-for (const id of ["blade-heart-filter", "lv-expansion-filter", "lv-sort", "lv-sort-direction"]) {
+for (const id of ["blade-heart-filter", "lv-expansion-filter", "lv-point-filter", "lv-sort", "lv-sort-direction"]) {
   document.getElementById(id).addEventListener("change", renderCards);
 }
 function showCardDetail(card, originCard = null) {
@@ -2370,7 +2509,8 @@ function showCardDetail(card, originCard = null) {
         "\nハート：" + (card.hearts?.raw ?? "-") +
         "\nブレードハート：" + lvBladeHeartText(card)
       : "") +
-    "\nレアリティ：" + (card.rarity ?? "-");
+    "\nレアリティ：" + (card.rarity ?? "-") +
+    (lvCardPoints(card) ? "\nラブカポイント：" + lvCardPoints(card) + "pt／枚" : "");
 
   const quantity = document.createElement("div");
 quantity.style.cssText =
@@ -2431,6 +2571,13 @@ function updateQuantity() {
   }
 
   quantity.append(buttons);
+  const points = lvPointSummary(deck);
+  const pointTotal = document.createElement("p");
+  pointTotal.className = "lv-point-detail-total";
+  pointTotal.dataset.over = String(points.over > 0);
+  pointTotal.textContent = lvPointText(points.total) +
+    (lvCardPoints(card) ? "　このカード：" + lvCardPoints(card) + "pt／枚" : "");
+  quantity.append(pointTotal);
 }
 
 updateQuantity();
@@ -4521,6 +4668,12 @@ if (Array.isArray(cards)) {
     complete ? "#16803c" : "#b7791f";
 
   info.append(status);
+  const points = lvPointSummary(cards);
+  const pointLine = document.createElement("div");
+  pointLine.className = "lv-point-saved";
+  pointLine.dataset.over = String(points.over > 0);
+  pointLine.textContent = lvPointText(points.total);
+  info.append(pointLine);
 
 } else {
   info.textContent = "構築情報を取得できません";
@@ -5125,6 +5278,10 @@ updateFloatingNav();
   function infoBlock(name,cards) {
     const block=el("div",undefined,"lv-recipe-card");
     block.append(el("h3",name),el("div", countLine(cards),"lv-recipe-counts"));
+    const points = lvPointSummary(cards);
+    const line = el("div",lvPointText(points.total),"lv-point-saved");
+    line.dataset.over = String(points.over > 0);
+    block.append(line);
     return block;
   }
   function imageUrl(card) {
@@ -5192,7 +5349,7 @@ updateFloatingNav();
       returnFocus?.focus?.({preventScroll:true});
     });
     toolbar.append(hint,back);
-    const countText=counts(cards).map(([t,n,max])=>t+" "+n+"/"+max).join(" / ");
+    const countText=counts(cards).map(([t,n,max])=>t+" "+n+"/"+max).join(" / ")+"　"+lvPointText(lvPointSummary(cards).total);
     sheet.append(el("h3",name),el("div",countText,"lv-capture-counts"),status,body);
     for(const section of groups){
       const group=el("section",undefined,"lv-capture-group");
@@ -5326,7 +5483,7 @@ updateFloatingNav();
         const details=[...new Set(bad.map(x=>x.reason))].slice(0,3).join(" / ");
         throw new Error(bad.length+"種類の画像を取得できませんでした（"+details+"）。カード画像が欠けたPNGの生成は行いません。最初の未取得カード："+bad[0].number+"。");
       }
-      const W=1200,M=24,G=9,headerH=125,headingH=48,sectionGap=18;
+      const W=1200,M=24,G=9,headerH=155,headingH=48,sectionGap=18;
       let y=headerH;
       for(const s of sections){
         s.y=y;y+=headingH;
@@ -5347,6 +5504,7 @@ updateFloatingNav();
       ctx.fillStyle="#222";ctx.font="bold 38px sans-serif";ctx.textBaseline="top";
       ctx.fillText(clipText(ctx,name,W-2*M),M,26);
       ctx.font="25px sans-serif";ctx.fillStyle="#555";ctx.fillText(clipText(ctx,countLine(cards),W-2*M),M,80);
+      const points=lvPointSummary(cards);ctx.fillStyle=points.over?"#b91c1c":"#555";ctx.fillText(lvPointText(points.total),M,115);
       for(const s of sections){
         ctx.fillStyle="#9e275f";ctx.font="bold 27px sans-serif";
         ctx.fillText(s.type+"（"+s.rows.reduce((n,r)=>n+r.count,0)+"枚）",M,s.y+4);
