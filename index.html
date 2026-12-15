@@ -289,6 +289,7 @@
         <option value="PL!N-">虹ヶ咲</option>
         <option value="PL!SP-">Liella!</option>
         <option value="PL!HS-">蓮ノ空</option>
+        <option value="IKZL-">イキヅライブ！</option>
         <option value="LL-">シリーズ横断・その他</option>
       </select>
     </div>
@@ -2158,8 +2159,8 @@ const LV_SERIES_MEMBERS = {
 
 function lvMatchesSeries(card, selectedSeries) {
   if (selectedSeries === "") return true;
-  const number = String(card.card_number || "");
-  if (number.startsWith(selectedSeries)) return true;
+  const number = String(card.card_number || "").toUpperCase();
+  if (number.startsWith(selectedSeries.toUpperCase())) return true;
   if (!number.startsWith("LL-") || !LV_SERIES_MEMBERS[selectedSeries]) return false;
   if (card.card_type !== "メンバー" && card.card_type !== "エネルギー") return false;
   const names = String(card.name || "").normalize("NFKC").replace(/\s+/g, "").split("&");
