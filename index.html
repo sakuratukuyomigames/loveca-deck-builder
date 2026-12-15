@@ -312,6 +312,7 @@
         <option value="DOLLCHESTRA">DOLLCHESTRA</option>
         <option value="みらくらぱーく！">みらくらぱーく！</option>
         <option value="Edel Note">Edel Note</option>
+        <option value="__other__">その他</option>
       </select>
     </div>
     <div class="lv-filter-field">
@@ -1688,6 +1689,17 @@ let lvCardLimit = 100;
 let lvFilteredCards = [];
 let lvActiveEffectTerms = [];
 
+// 「その他」は検索欄にある既存ユニットに属さないメンバー・ライブ。
+function lvMatchesUnit(card, selectedUnit, knownUnits) {
+  if (selectedUnit === "") return true;
+  const groups = Array.isArray(card.groups) ? card.groups : [];
+  if (selectedUnit === "__other__") {
+    return (card.card_type === "メンバー" || card.card_type === "ライブ") &&
+      !groups.some(group => knownUnits.has(group));
+  }
+  return groups.includes(selectedUnit);
+}
+
 function renderCards() {
       const keyword = document.getElementById("search")
   .value.trim().toLowerCase();
@@ -1709,18 +1721,17 @@ const selectedScore = document.getElementById("live-score-filter").value;
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
 const selectedBladeHeartCount = 1;
 const selectedExpansion = document.getElementById("lv-expansion-filter").value;
+const unitFilter = document.getElementById("unit-filter");
+const selectedUnit = unitFilter.value;
+const knownUnits = new Set(Array.from(unitFilter.options, option => option.value)
+  .filter(value => value !== "" && value !== "__other__"));
 const filtered = allCards.filter(card => {
   if (selectedExpansion && lvCardProduct(card).code !== selectedExpansion) return false;
   if (selectedSeries !== "" &&
     !String(card.card_number || "").startsWith(selectedSeries)) {
   return false;
 }
-  const selectedUnit = document.getElementById("unit-filter").value;
-
-if (selectedUnit !== "" &&
-    !(card.groups || []).includes(selectedUnit)) {
-  return false;
-}
+  if (!lvMatchesUnit(card, selectedUnit, knownUnits)) return false;
 const matchesKind =
   selectedKind === "" ||
   
