@@ -33,6 +33,15 @@ UNITS = [
     ("title_5", "Edel Note"),
 ]
 
+# 公式カード検索のグループ名・参加ユニットに対応。
+# 既存ユニットと追加グループは同じDBのgroups欄に格納する。
+EXTRA_GROUP_FILTERS = [
+    ("A-RISE", {"work_title": "title_1", "group_name": "A-RISE"}, "PL!-bp5-222-R"),
+    ("Saint Snow", {"work_title": "title_2", "group_name": "Saint Snow"}, "PL!S-bp5-111-R"),
+    ("Sunny Passion", {"work_title": "title_4", "group_name": "Sunny Passion"}, "PL!SP-bp5-027-L"),
+    ("AiScReam", {"work_title": "title_7", "unit_name": "AiScReam"}, "LL-PR-004-PR"),
+]
+
 # 公式APIの表記が不明な場合は、自動で確認済みにしない。
 HEART_PATTERN = re.compile(r"(?:(?:ALL|[赤黄緑青紫桃無橙])[0-9]+|\[全ブレード\])")
 EXTRA_PATTERN = re.compile(r"(?:ドロー|スコア)[0-9]*")
@@ -211,7 +220,7 @@ def read_cache(headers):
     offset = 0
     while True:
         query = urlencode({
-            "select": "card_number,card_type,blade_hearts,score,colors",
+            "select": "card_number,card_type,blade_hearts,score,colors,groups",
             "order": "card_number",
             "limit": 1000,
             "offset": offset,
@@ -311,6 +320,29 @@ def main():
     for title, name in UNITS:
         unit_map[name] = {c["id"] for c in fetch_list(work_title=title, unit_name=name)}
         print(name, "IDS:", len(unit_map[name]), flush=True)
+
+    # 追加グループ取得に失敗しても既存のカード更新を止めず、以前の所属を保持する。
+    all_ids = {c["id"] for c in all_cards}
+    all_numbers = set(numbers)
+    for name, query, anchor in EXTRA_GROUP_FILTERS:
+        try:
+            matched = fetch_list(**query)
+            ids = {c["id"] for c in matched}
+            matched_numbers = {c.get("card_number") for c in matched}
+            if not ids.issubset(all_ids):
+                raise RuntimeError("グループ取得結果に未確認IDがあります")
+            if anchor in all_numbers and anchor not in matched_numbers:
+                raise RuntimeError("確認済みカードがグループ取得結果にありません")
+            if len(ids) > max(100, len(all_ids) // 10):
+                raise RuntimeError("グループ取得件数が想定より大幅に多いです")
+        except (HTTPError, URLError, TimeoutError, ConnectionError, KeyError, TypeError, ValueError, RuntimeError) as error:
+            print("EXTRA GROUP UNAVAILABLE:", name, type(error).__name__, flush=True)
+            ids = {
+                c["id"] for c in all_cards
+                if name in (cache.get(c["card_number"], {}).get("groups") or [])
+            }
+        unit_map[name] = ids
+        print(name, "IDS:", len(ids), flush=True)
 
     pending = [
         c for c in all_cards
