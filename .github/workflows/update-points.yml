@@ -1,0 +1,46 @@
+name: Update Loveca Points
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '25 */3 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'update_loveca_points.py'
+      - 'test_update_loveca_points.py'
+      - '.github/workflows/update-points.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: loveca-points-update
+  cancel-in-progress: false
+
+jobs:
+  update-points:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test parser and safety checks
+        run: python -m unittest test_update_loveca_points
+      - name: Fetch official rules
+        run: python update_loveca_points.py
+      - name: Publish changed point rules
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "No changes to applied rules"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- index.html
+          git commit -m "Update Loveca restriction points from official rules"
+          git push origin HEAD:main

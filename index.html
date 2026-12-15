@@ -476,11 +476,6 @@
       <option value="">すべて</option>
       <option value="restricted">規制対象のみ</option>
       <option value="0">0pt（対象外）</option>
-      <option value="1">1pt</option>
-      <option value="2">2pt</option>
-      <option value="3">3pt</option>
-      <option value="4">4pt</option>
-      <option value="5">5pt</option>
     </select>
   </div>
   <div class="lv-filter-extra">
@@ -863,11 +858,11 @@
     let allCards = [];
 let deck = [];
 
-// ラブカポイントシステム：2026年8月8日施行。公式のカード番号（レアリティ部分を除く）で管理。
-// https://llofficial-cardgame.com/lovecapointsystem/
+// ラブカポイント：公式規制一覧から自動更新（update_loveca_points.py）。
+const LV_POINT_SOURCE = "https://llofficial-cardgame.com/lovecapointsystem/";
+// BEGIN AUTO LOVECA POINTS
 const LV_POINT_LIMIT = 9;
 const LV_POINT_EFFECTIVE = "2026-08-08";
-const LV_POINT_SOURCE = "https://llofficial-cardgame.com/lovecapointsystem/";
 const LV_RESTRICTION_POINTS = new Map([
   ["LL-BP2-001", 5],
   ["PL!N-BP1-003", 4],
@@ -884,6 +879,7 @@ const LV_RESTRICTION_POINTS = new Map([
   ["PL!N-BP3-030", 1],
   ["PL!N-BP4-030", 1]
 ]);
+// END AUTO LOVECA POINTS
 function lvPointBase(number) {
   const normalized = String(number ?? "").normalize("NFKC").trim().toUpperCase();
   return LV_RESTRICTION_POINTS.has(normalized) ? normalized : normalized.replace(/-[^-]+$/, "");
@@ -2461,6 +2457,10 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 
   alert("デッキを複製しました");
 });
+
+for (const points of [...new Set(LV_RESTRICTION_POINTS.values())].sort((a,b)=>a-b)) {
+  document.getElementById("lv-point-filter").add(new Option(points+"pt", String(points)));
+}
 
     const lvShareCatalogPromise = loadCards();
 
