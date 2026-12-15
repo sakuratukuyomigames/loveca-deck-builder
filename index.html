@@ -381,8 +381,8 @@
   <div class="lv-filter-heart-group">
     <label for="heart-filter">ハート（所持・必要）</label>
     <div class="lv-filter-heart-row">
-      <select id="heart-filter">
-        <option value="">すべての色</option>
+      <select id="heart-filter" aria-label="ハートの色 1">
+        <option value="">指定なし</option>
         <option value="赤">赤ハート</option>
         <option value="黄">黄ハート</option>
         <option value="緑">緑ハート</option>
@@ -391,7 +391,7 @@
         <option value="桃">桃ハート</option>
         <option value="ALL">ALLハート</option>
       </select>
-      <select id="heart-count-filter" aria-label="ハートの個数">
+      <select id="heart-count-filter" aria-label="ハートの個数 1">
         <option value="1">1個以上</option>
         <option value="2">2個以上</option>
         <option value="3">3個以上</option>
@@ -400,6 +400,47 @@
         <option value="6">6個以上</option>
       </select>
     </div>
+    <div class="lv-filter-heart-row">
+      <select id="heart-filter-2" aria-label="ハートの色 2">
+        <option value="">指定なし</option>
+        <option value="赤">赤ハート</option>
+        <option value="黄">黄ハート</option>
+        <option value="緑">緑ハート</option>
+        <option value="青">青ハート</option>
+        <option value="紫">紫ハート</option>
+        <option value="桃">桃ハート</option>
+        <option value="ALL">ALLハート</option>
+      </select>
+      <select id="heart-count-filter-2" aria-label="ハートの個数 2">
+        <option value="1">1個以上</option>
+        <option value="2">2個以上</option>
+        <option value="3">3個以上</option>
+        <option value="4">4個以上</option>
+        <option value="5">5個以上</option>
+        <option value="6">6個以上</option>
+      </select>
+    </div>
+    <div class="lv-filter-heart-row">
+      <select id="heart-filter-3" aria-label="ハートの色 3">
+        <option value="">指定なし</option>
+        <option value="赤">赤ハート</option>
+        <option value="黄">黄ハート</option>
+        <option value="緑">緑ハート</option>
+        <option value="青">青ハート</option>
+        <option value="紫">紫ハート</option>
+        <option value="桃">桃ハート</option>
+        <option value="ALL">ALLハート</option>
+      </select>
+      <select id="heart-count-filter-3" aria-label="ハートの個数 3">
+        <option value="1">1個以上</option>
+        <option value="2">2個以上</option>
+        <option value="3">3個以上</option>
+        <option value="4">4個以上</option>
+        <option value="5">5個以上</option>
+        <option value="6">6個以上</option>
+      </select>
+    </div>
+    <p class="lv-heart-filter-note">指定した色・個数をすべて満たすカード</p>
   </div>
   <div class="lv-filter-blade-heart">
     <label for="blade-heart-filter">ブレードハート</label>
@@ -496,6 +537,8 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 110px);
     gap: 8px;
   }
+  .lv-filter-heart-row + .lv-filter-heart-row { margin-top: 6px; }
+  .lv-heart-filter-note { margin: 6px 0 0; font-size: 12px; color: #666; }
   .lv-filter-blade-heart {
     border-top: 1px solid #e4e6eb;
     padding-top: 10px;
@@ -1679,12 +1722,40 @@ function lvSortSearchResults(cards) {
   }).map(row=>row.card);
 }
 
+const LV_HEART_FILTER_ROWS = [
+  ["heart-filter", "heart-count-filter"],
+  ["heart-filter-2", "heart-count-filter-2"],
+  ["heart-filter-3", "heart-count-filter-3"]
+];
+
+function lvReadSearchHeartFilters() {
+  return LV_HEART_FILTER_ROWS.map(([colorId, countId]) => ({
+    color: document.getElementById(colorId).value,
+    count: Number(document.getElementById(countId).value)
+  })).filter(row => row.color !== "");
+}
+
+function lvMatchesSearchHearts(card, filters) {
+  if (!filters.length) return true;
+  const raw = String(card.hearts?.raw || "").normalize("NFKC");
+  const counts = new Map();
+  for (const match of raw.matchAll(/(ALL|[赤黄緑青紫桃])\s*\+?(\d*)/g)) {
+    const color = match[1];
+    const amount = match[2] === "" ? 1 : Number(match[2]);
+    counts.set(color, (counts.get(color) || 0) + amount);
+  }
+  return filters.every(({color, count}) => (counts.get(color) || 0) >= count);
+}
+
 function lvResetSearch() {
   for (const id of ["kind-filter","series-filter","unit-filter","cost-filter","blade-filter",
-    "live-score-filter","heart-filter","blade-heart-filter","lv-expansion-filter","search","lv-effect-search"]) {
+    "live-score-filter","blade-heart-filter","lv-expansion-filter","search","lv-effect-search"]) {
     document.getElementById(id).value = "";
   }
-  document.getElementById("heart-count-filter").value = "1";
+  for (const [colorId, countId] of LV_HEART_FILTER_ROWS) {
+    document.getElementById(colorId).value = "";
+    document.getElementById(countId).value = "1";
+  }
   document.getElementById("lv-sort").value = "standard";
   document.getElementById("lv-sort-direction").value = "asc";
   renderCards();
@@ -1774,11 +1845,7 @@ const selectedCost = document.getElementById("cost-filter").value;
 
 const selectedBlade = document.getElementById("blade-filter").value;
 
- const selectedHeart =
-  document.getElementById("heart-filter").value;
-  
-const selectedHeartCount =
-  Number(document.getElementById("heart-count-filter").value);
+ const selectedHearts = lvReadSearchHeartFilters();
 const selectedSeries = document.getElementById("series-filter").value;
 const selectedScore = document.getElementById("live-score-filter").value;
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
@@ -1817,26 +1884,7 @@ String(card.card_type || "") === selectedKind;
     Number(card.blade) === Number(selectedBlade));
 
 
-const matchesHeart = (() => {
-  if (selectedHeart === "") return true;
-
-  const raw = String(card.hearts?.raw || "");
-  const parts = raw.match(/ALL\d*|[赤黄緑青紫桃]\d*/g) || [];
-
-  let count = 0;
-
-  for (const part of parts) {
-    const color = part.match(/^(ALL|[赤黄緑青紫桃])/)[0];
-    const number = part.slice(color.length);
-    const amount = number === "" ? 1 : Number(number);
-
-    if (color === selectedHeart) {
-      count += amount;
-    }
-  }
-
-  return count >= selectedHeartCount;
-})();
+const matchesHeart = lvMatchesSearchHearts(card, selectedHearts);
 
   
 
@@ -1977,8 +2025,10 @@ document.getElementById("series-filter")
   .addEventListener("change", renderCards);
 document.getElementById("blade-filter")
   .addEventListener("change", renderCards);
-document.getElementById("heart-filter")
-  .addEventListener("change", renderCards);
+for (const [colorId, countId] of LV_HEART_FILTER_ROWS) {
+  document.getElementById(colorId).addEventListener("change", renderCards);
+  document.getElementById(countId).addEventListener("change", renderCards);
+}
     loadDeck();
     renderDeck();
     
@@ -2123,7 +2173,6 @@ document.getElementById("duplicate-deck").addEventListener("click", () => {
 
     const lvShareCatalogPromise = loadCards();
 
-document.getElementById("heart-count-filter").addEventListener("change", renderCards);
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
 document.getElementById("lv-reset-search").addEventListener("click", lvResetSearch);
