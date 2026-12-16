@@ -1507,13 +1507,11 @@ function renderDeckStats() {
     if (a.iconUnknown) warn("未確認カード：" + a.iconUnknown + "枚（確認済み分のみ集計）");
   } else if (lvAnalysisTab === "cost") {
     stats.append(lvAnalysisElement("strong", "", "メンバーのコスト分布"));
-    const average = a.bladeKnown ? (a.bladeSum / a.bladeKnown).toFixed(1) + "本" : "—";
     stats.append(lvAnalysisElement("div", "lv-analysis-summary",
-      "メンバー：" + a.members + "枚 ／ 平均ブレード：" + average));
-    stats.append(lvAnalysisElement("div", "lv-analysis-caption", "コスト別の枚数・平均ブレード数"));
-    stats.append(lvAnalysisDistribution([...a.costs.values()].sort((x, y) => x.value-y.value), "", true));
+      "メンバー：" + a.members + "枚"));
+    stats.append(lvAnalysisElement("div", "lv-analysis-caption", "コスト別の採用枚数"));
+    stats.append(lvAnalysisDistribution([...a.costs.values()].sort((x, y) => x.value-y.value), "", false));
     if (a.costUnknown) warn("コスト未取得：" + a.costUnknown + "枚");
-    if (a.bladeUnknown) warn("ブレード未取得：" + a.bladeUnknown + "枚（* 平均は取得済みのカードのみ）");
   } else if (lvAnalysisTab === "heart") {
     stats.append(lvAnalysisElement("strong", "", "メンバーの所持ハート合計"));
     stats.append(lvAnalysisElement("div", "lv-analysis-caption",
