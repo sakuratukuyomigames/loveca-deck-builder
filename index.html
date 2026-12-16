@@ -878,6 +878,25 @@
   @media (max-width: 360px) {
     .lv-deck-actions button { font-size: 11px; }
   }
+  .lv-search-art {
+    position: relative;
+    margin-bottom: 8px;
+  }
+  .lv-search-quantity {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding: 5px 9px;
+    border-radius: 8px 0 8px 0;
+    background: rgba(25, 25, 25, 0.88);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .lv-search-quantity[hidden] { display: none !important; }
   .lv-card-icon-details { white-space: pre-wrap; line-height: 1.45; }
   .lv-search-fields { display: grid; gap: 8px; }
   .lv-effect-preview {
@@ -1702,6 +1721,7 @@ function lvCompareComposition(result) {
 
 function renderDeck() {
   lvRefreshCurrentDeck();
+  lvRefreshSearchQuantities();
   const list = document.getElementById("deck-list");
   const title = document.querySelector("#deck-section h2");
 
@@ -2373,7 +2393,34 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
       lvAppendCards(0);
     }
 
+    // Count each printed card number separately, including alternate rarities.
+    function lvSearchDeckCounts() {
+      const counts = new Map();
+      for (const card of Array.isArray(deck) ? deck : []) {
+        const number = card?.card_number;
+        if (number) counts.set(number, (counts.get(number) || 0) + 1);
+      }
+      return counts;
+    }
+
+    function lvSetSearchQuantity(badge, count) {
+      badge.hidden = count <= 0;
+      badge.textContent = count > 0 ? "×" + count : "";
+      if (count > 0) badge.setAttribute("aria-label", "デッキ採用枚数 " + count + "枚");
+      else badge.removeAttribute("aria-label");
+    }
+
+    // Update existing search results without resetting filters, pagination or scroll.
+    function lvRefreshSearchQuantities() {
+      const counts = lvSearchDeckCounts();
+      for (const element of document.querySelectorAll("#cards [data-lv-card-number]")) {
+        const badge = element.querySelector(".lv-search-quantity");
+        if (badge) lvSetSearchQuantity(badge, counts.get(element.dataset.lvCardNumber) || 0);
+      }
+    }
+
     function lvAppendCards(start) {
+      const counts = lvSearchDeckCounts();
       const container = document.getElementById("cards");
       const end = Math.min(lvCardLimit, lvFilteredCards.length);
       document.getElementById("status").textContent = end < lvFilteredCards.length
@@ -2386,6 +2433,7 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
       for (const card of lvFilteredCards.slice(start, end)) {
         const element = document.createElement("div");
         element.className = "card";
+        element.dataset.lvCardNumber = card.card_number || "";
 element.addEventListener("click", () => {
   showCardDetail(card);
 });
@@ -2415,9 +2463,14 @@ element.addEventListener("click", () => {
         image.style.height = "auto";
         image.style.borderRadius = "8px";
         image.style.display = "block";
-        image.style.marginBottom = "8px";
+        const art = document.createElement("div");
+        art.className = "lv-search-art";
+        const quantity = document.createElement("span");
+        quantity.className = "lv-search-quantity";
+        lvSetSearchQuantity(quantity, counts.get(card.card_number) || 0);
+        art.append(image, quantity);
 
-        element.append(image, number, name, details);
+        element.append(art, number, name, details);
         const pointBadge = lvPointBadge(card);
         if (pointBadge) element.append(pointBadge);
         if (lvActiveEffectTerms.length) {
