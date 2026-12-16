@@ -1,4 +1,5 @@
 import json
+import html
 import os
 import re
 import time
@@ -200,7 +201,43 @@ def lv_fetch_product_dates():
     return lv_product_lookup(products)
 
 
-def lv_source_colors(sample, row, dates):
+def lv_is_pr(sample):
+    return as_text(sample.get("expansion")).upper() == "PR" or as_text(sample.get("rare")).upper() in ("PR", "PR+")
+
+def lv_pr_distribution_month(detail):
+    # 公式詳細の comment に記載された配布日を使用。配布概要から年月を推定しない。
+    comment = html.unescape(as_text(detail.get("comment")))
+    comment = unicodedata.normalize("NFKC", re.sub(r"<[^>]*>", "\n", comment))
+    months = []
+    for label in re.finditer(r"\[(?:配布日|配布開始日|配布期間)\]\s*[:：]?\s*", comment):
+        # 2025.11.1~ / 2025年11月1日～ / 2025-11-01 など。
+        match = re.match(r"(\d{4})\s*[年./-]\s*(\d{1,2})(?!\d)(?:\s*[月./-]\s*(\d{1,2})(?!\d))?", comment[label.end():])
+        if not match:
+            continue
+        year, month, day = match.groups()
+        try:
+            months.append(date(int(year), int(month), int(day or 1)).isoformat()[:7])
+        except ValueError:
+            continue
+    return min(months) if months else None
+
+def lv_pr_detail_due(sample, row):
+    if not lv_is_pr(sample):
+        return False
+    colors = row.get("colors")
+    old = colors.get("source_product", {}) if isinstance(colors, dict) else {}
+    if not isinstance(old, dict):
+        return True
+    if old.get("pr_distribution_month"):
+        return False
+    # 公式未掲載でも更新日ごとに大量再取得しない。後日掲載分を週ごとに再確認。
+    try:
+        last = date.fromisoformat(str(old.get("pr_month_checked") or "")[:10])
+        return (datetime.now(timezone.utc).date() - last).days >= 7
+    except ValueError:
+        return True
+
+def lv_source_colors(sample, row, dates, detail=None):
     code = as_text(sample.get("expansion"))
     name = as_text(sample.get("expansion_name"))
     old_colors = row.get("colors")
@@ -212,6 +249,12 @@ def lv_source_colors(sample, row, dates):
     result = {"code": code, "name": name, "release_date": lv_product_match(name, dates)}
     if not result["release_date"] and old.get("code") == code and old.get("name") == name:
         result["release_date"] = old.get("release_date")
+    if lv_is_pr(sample):
+        result["pr_distribution_month"] = lv_pr_distribution_month(detail or {}) or old.get("pr_distribution_month")
+        if detail:
+            result["pr_month_checked"] = datetime.now(timezone.utc).date().isoformat()
+        elif old.get("pr_month_checked"):
+            result["pr_month_checked"] = old["pr_month_checked"]
     return {"raw": sample.get("color"), "source_product": result}
 
 
@@ -346,10 +389,11 @@ def main():
 
     pending = [
         c for c in all_cards
-        if needs_detail(c, cache.get(c["card_number"], {}))
+        if needs_detail(c, cache.get(c["card_number"], {})) or lv_pr_detail_due(c, cache.get(c["card_number"], {}))
     ]
     # 未取得を優先し、取得できなかったカードだけが毎回先頭にならないようにする。
     pending.sort(key=lambda c: (
+        not lv_pr_detail_due(c, cache.get(c["card_number"], {})),
         old_icons(cache.get(c["card_number"], {})).get("last_attempt") or "",
         c["card_kind"] != "ライブ",
     ))
@@ -378,7 +422,7 @@ def main():
         if sample["card_kind"] == "ライブ" and row.get("score") is not None:
             if converted["score"] != row["score"]:
                 raise RuntimeError("既存スコアが変化しました: " + number)
-        converted["colors"] = lv_source_colors(sample, row, product_dates)
+        converted["colors"] = lv_source_colors(sample, row, product_dates, details.get(number))
         converted_cards.append(converted)
 
     if len(converted_cards) != len(all_cards):
@@ -392,6 +436,9 @@ def main():
     print("DETAIL ATTEMPTS:", len(details), flush=True)
     print("PRODUCT NAMES:", sum(bool(c["colors"]["source_product"].get("name")) for c in converted_cards), "/", len(converted_cards), flush=True)
     print("PRODUCT RELEASE DATES:", sum(bool(c["colors"]["source_product"].get("release_date")) for c in converted_cards), "/", len(converted_cards), flush=True)
+
+    pr_cards = [c for c in converted_cards if lv_is_pr({"expansion": c["colors"]["source_product"].get("code"), "rare": c["rarity"]})]
+    print("PR DISTRIBUTION MONTHS:", sum(bool(c["colors"]["source_product"].get("pr_distribution_month")) for c in pr_cards), "/", len(pr_cards), flush=True)
 
     if os.environ.get("LOVECA_DRY_RUN") == "1":
         print("DRY RUN: Supabaseには書き込みません", flush=True)
