@@ -523,6 +523,20 @@
       <option value="">すべての収録弾</option>
     </select>
   </div>
+  <div class="lv-filter-extra">
+    <label for="lv-rarity-filter">レアリティ</label>
+    <select id="lv-rarity-filter">
+      <option value="">すべて</option>
+      <option value="lowest">最低レアリティのみ</option>
+      <option value="higher">高レアリティのみ</option>
+    </select>
+  </div>
+  <div class="lv-filter-extra">
+    <label for="lv-pr-month-filter">PRカードの配布開始月</label>
+    <select id="lv-pr-month-filter">
+      <option value="">指定なし</option>
+    </select>
+  </div>
   <div class="lv-filter-heart-group">
     <label for="heart-filter">ハート（所持・必要）</label>
     <div id="lv-heart-filter-rows">
@@ -2118,6 +2132,64 @@ function lvRefreshExpansionFilter() {
   if (products.has(current)) select.value = current;
 }
 
+// 同じカード番号（末尾のレアリティを除く）・種類の中で比較する。
+// 通常版が複数種類存在する場合も、最も低いランクだけを残す。
+const LV_RARITY_RANK = new Map([
+  ["N", 0], ["SD", 0], ["E", 0], ["RE", 0], ["L", 0], ["CL", 0],
+  ["SD2", 1], ["R", 1], ["PE", 1], ["PR", 2],
+  ["R+", 3], ["L+", 3], ["PE+", 3], ["PR+", 4],
+  ["P", 4], ["P+", 5], ["PP", 6], ["RM", 6], ["AR", 6],
+  ["SR", 6], ["SRL", 6], ["SRE", 6], ["SR+", 7],
+  ["SEC", 8], ["SECE", 8], ["SECL", 8], ["SECS", 8], ["LLE", 9], ["SEC+", 10]
+]);
+function lvRarityRank(card) {
+  const suffix = String(card.card_number || "").split("-").pop();
+  return LV_RARITY_RANK.get(String(card.rarity || suffix || "").normalize("NFKC").trim().toUpperCase());
+}
+function lvRarityGroup(card) {
+  return JSON.stringify([card.card_type, String(card.card_number || "").replace(/-[^-]+$/, "").toUpperCase()]);
+}
+function lvRarityMinimum(cards) {
+  const minimum = new Map();
+  for (const card of cards) {
+    const key = lvRarityGroup(card);
+    const rank = lvRarityRank(card);
+    if (rank !== undefined && (!minimum.has(key) || rank < minimum.get(key))) minimum.set(key, rank);
+  }
+  return minimum;
+}
+function lvMatchesRarity(card, mode, minimum) {
+  if (!mode) return true;
+  const rank = lvRarityRank(card);
+  const low = minimum.get(lvRarityGroup(card));
+  // 未知レアリティは誤って上位と断定しない。
+  if (rank === undefined) return mode === "lowest" && low === undefined;
+  return mode === "lowest" ? rank === low : rank > low;
+}
+function lvIsPrCard(card) {
+  return lvCardProduct(card).code === "PR" || /^PR\+?$/i.test(String(card.rarity || "").trim());
+}
+function lvPrMonth(card) {
+  const value = card.colors?.source_product?.pr_distribution_month;
+  return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : "";
+}
+function lvMatchesPrMonth(card, month) {
+  if (!month) return true;
+  return lvIsPrCard(card) && (month === "unknown" ? !lvPrMonth(card) : lvPrMonth(card) === month);
+}
+function lvRefreshPrMonthFilter() {
+  const select = document.getElementById("lv-pr-month-filter");
+  const current = select.value;
+  const prCards = allCards.filter(lvIsPrCard);
+  const months = [...new Set(prCards.map(lvPrMonth).filter(Boolean))].sort().reverse();
+  select.replaceChildren(new Option("指定なし", ""));
+  for (const month of months) {
+    const [year, m] = month.split("-");
+    select.add(new Option(year + "年" + Number(m) + "月", month));
+  }
+  if (prCards.some(card => !lvPrMonth(card))) select.add(new Option("配布月不明", "unknown"));
+  if ([...select.options].some(option => option.value === current)) select.value = current;
+}
 function lvSortSearchResults(cards) {
   const key = document.getElementById("lv-sort").value;
   const desc = document.getElementById("lv-sort-direction").value === "desc";
@@ -2216,7 +2288,7 @@ function lvMatchesSearchHearts(card, filters) {
 
 function lvResetSearch() {
   for (const id of ["kind-filter","series-filter","unit-filter","cost-filter","blade-filter",
-    "live-score-filter","blade-heart-filter","lv-expansion-filter","lv-point-filter","search","lv-effect-search"]) {
+    "live-score-filter","blade-heart-filter","lv-expansion-filter","lv-rarity-filter","lv-pr-month-filter","lv-point-filter","search","lv-effect-search"]) {
     document.getElementById(id).value = "";
   }
   lvResetHeartFilters();
@@ -2348,6 +2420,9 @@ const selectedScore = lvReadNumericSearch("live-score-filter");
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
 const selectedBladeHeartCount = 1;
 const selectedExpansion = document.getElementById("lv-expansion-filter").value;
+const selectedRarity = document.getElementById("lv-rarity-filter").value;
+const selectedPrMonth = document.getElementById("lv-pr-month-filter").value;
+const rarityMinimum = selectedRarity ? lvRarityMinimum(allCards) : null;
 const selectedPoints = document.getElementById("lv-point-filter").value;
 lvSyncUnitFilter(selectedSeries);
 const selectedUnit = document.getElementById("unit-filter").value;
@@ -2356,6 +2431,8 @@ const filtered = allCards.filter(card => {
   if (selectedPoints === "restricted" ? lvCardPoints(card) === 0 :
       selectedPoints !== "" && lvCardPoints(card) !== Number(selectedPoints)) return false;
   if (selectedExpansion && lvCardProduct(card).code !== selectedExpansion) return false;
+  if (!lvMatchesRarity(card, selectedRarity, rarityMinimum)) return false;
+  if (!lvMatchesPrMonth(card, selectedPrMonth)) return false;
   if (!lvMatchesSeries(card, selectedSeries)) return false;
   if (!lvMatchesUnit(card, selectedUnit, knownUnits)) return false;
 const matchesKind =
@@ -2520,6 +2597,7 @@ element.addEventListener("click", () => {
 
         lvRefreshNumericFilters();
         lvRefreshExpansionFilter();
+        lvRefreshPrMonthFilter();
         renderCards();
         renderDeck();
         return true;
@@ -2713,9 +2791,22 @@ for (const points of [...new Set(LV_RESTRICTION_POINTS.values())].sort((a,b)=>a-
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
 document.getElementById("lv-reset-search").addEventListener("click", lvResetSearch);
-for (const id of ["blade-heart-filter", "lv-expansion-filter", "lv-point-filter", "lv-sort", "lv-sort-direction"]) {
+for (const id of ["blade-heart-filter", "lv-rarity-filter", "lv-point-filter", "lv-sort", "lv-sort-direction"]) {
   document.getElementById(id).addEventListener("change", renderCards);
 }
+document.getElementById("lv-expansion-filter").addEventListener("change", () => {
+  if (document.getElementById("lv-expansion-filter").value !== "PR") {
+    document.getElementById("lv-pr-month-filter").value = "";
+  }
+  renderCards();
+});
+document.getElementById("lv-pr-month-filter").addEventListener("change", () => {
+  if (document.getElementById("lv-pr-month-filter").value) {
+    const expansion = document.getElementById("lv-expansion-filter");
+    if ([...expansion.options].some(option => option.value === "PR")) expansion.value = "PR";
+  }
+  renderCards();
+});
 function showCardDetail(card, originCard = null) {
   const modal = document.createElement("div");
 
