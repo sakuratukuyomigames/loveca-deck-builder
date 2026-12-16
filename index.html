@@ -1535,7 +1535,8 @@ function renderDeckStats() {
     stats.append(lvAnalysisElement("strong", "", "メンバーの所持ハート合計"));
     stats.append(lvAnalysisElement("div", "lv-analysis-caption",
       "メンバー" + a.members + "枚分。ライブの必要ハート・ブレードハートは含めません。"));
-    stats.append(lvAnalysisGrid(lvHeartKeys, a.hearts));
+    const presentHeartKeys = lvHeartKeys.filter(key => a.hearts[key] > 0);
+    if (presentHeartKeys.length) stats.append(lvAnalysisGrid(presentHeartKeys, a.hearts));
     const total = Object.values(a.hearts).reduce((sum, n) => sum + n, 0);
     stats.append(lvAnalysisElement("div", "lv-analysis-summary", "所持ハート合計：" + total + "個"));
     if (a.heartUnknown) warn("所持ハート未取得・不明：" + a.heartUnknown + "枚（確認済み分のみ集計）");
