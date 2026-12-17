@@ -2321,27 +2321,36 @@ const LV_RARITY_RANK = new Map([
   ["SR", 6], ["SRL", 6], ["SRE", 6], ["SR+", 7],
   ["SEC", 8], ["SECE", 8], ["SECL", 8], ["SECS", 8], ["LLE", 9], ["SEC+", 10], ["DUO", 10]
 ]);
-function lvRarityRank(card) {
+function lvRarityCode(card) {
   const suffix = String(card.card_number || "").split("-").pop();
-  return LV_RARITY_RANK.get(String(card.rarity || suffix || "").normalize("NFKC").trim().toUpperCase());
+  return String(card.rarity || suffix || "").normalize("NFKC").trim().toUpperCase();
+}
+function lvRarityRank(card) {
+  return LV_RARITY_RANK.get(lvRarityCode(card));
 }
 function lvRarityGroup(card) {
   return JSON.stringify([card.card_type, String(card.card_number || "").replace(/-[^-]+$/, "").toUpperCase()]);
 }
-function lvRarityMinimum(cards) {
-  const minimum = new Map();
+function lvRarityInfo(cards) {
+  const groups = new Map();
   for (const card of cards) {
     const key = lvRarityGroup(card);
+    const group = groups.get(key) || { minimum: undefined, rarities: new Set() };
     const rank = lvRarityRank(card);
-    if (rank !== undefined && (!minimum.has(key) || rank < minimum.get(key))) minimum.set(key, rank);
+    group.rarities.add(lvRarityCode(card));
+    if (rank !== undefined && (group.minimum === undefined || rank < group.minimum)) group.minimum = rank;
+    groups.set(key, group);
   }
-  return minimum;
+  return groups;
 }
-function lvMatchesRarity(card, mode, minimum) {
+function lvMatchesRarity(card, mode, groups) {
   if (!mode) return true;
+  const group = groups.get(lvRarityGroup(card));
+  // 1種類しか存在しないカードは最低・高レアのどちらにも表示する。
+  if (group?.rarities.size === 1) return true;
   const rank = lvRarityRank(card);
-  const low = minimum.get(lvRarityGroup(card));
-  // 未知レアリティは誤って上位と断定しない。
+  const low = group?.minimum;
+  // 複数種類の中で未知レアリティを誤って上位と断定しない。
   if (rank === undefined) return mode === "lowest" && low === undefined;
   return mode === "lowest" ? rank === low : rank > low;
 }
@@ -2637,7 +2646,7 @@ const selectedBladeHeartCount = 1;
 const selectedExpansion = document.getElementById("lv-expansion-filter").value;
 const selectedRarity = document.getElementById("lv-rarity-filter").value;
 const selectedPrMonth = document.getElementById("lv-pr-month-filter").value;
-const rarityMinimum = selectedRarity ? lvRarityMinimum(allCards) : null;
+const rarityInfo = selectedRarity ? lvRarityInfo(allCards) : null;
 const selectedPoints = document.getElementById("lv-point-filter").value;
 lvSyncUnitFilter(selectedSeries);
 const selectedUnit = document.getElementById("unit-filter").value;
@@ -2646,7 +2655,7 @@ const filtered = allCards.filter(card => {
   if (selectedPoints === "restricted" ? lvCardPoints(card) === 0 :
       selectedPoints !== "" && lvCardPoints(card) !== Number(selectedPoints)) return false;
   if (selectedExpansion && lvCardProduct(card).code !== selectedExpansion) return false;
-  if (!lvMatchesRarity(card, selectedRarity, rarityMinimum)) return false;
+  if (!lvMatchesRarity(card, selectedRarity, rarityInfo)) return false;
   if (!lvMatchesPrMonth(card, selectedPrMonth)) return false;
   if (!lvMatchesSeries(card, selectedSeries)) return false;
   if (!lvMatchesUnit(card, selectedUnit, knownUnits)) return false;
