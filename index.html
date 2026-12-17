@@ -677,6 +677,7 @@
     <label for="lv-effect-category-filter">効果分類（自動判定）</label>
     <select id="lv-effect-category-filter">
       <option value="">すべて</option>
+      <option value="vanilla">バニラ（効果なし）</option>
       <option value="blade_add">ブレード追加</option>
       <option value="heart_add">ハート追加</option>
       <option value="both">ブレード・ハート追加（両方）</option>
@@ -1551,6 +1552,12 @@ function lvPrepareSearchStats(card) {
 }
 function lvMatchesStatEffect(card, selected) {
   if (!selected) return true;
+  // 未取得の効果テキスト（null/undefined）はバニラに含めない。
+  if (selected === "vanilla") {
+    return (card.card_type === "メンバー" || card.card_type === "ライブ") &&
+      typeof card.effect_text === "string" && lvEffectText(card) === "" &&
+      !/<(?:img|svg|object|picture)\b/i.test(card.effect_text);
+  }
   if (card.card_type !== "メンバー") return false;
   const tags = card.lv_effect_categories || [];
   return selected === "both" ? tags.includes("blade_add") && tags.includes("heart_add") : tags.includes(selected);
