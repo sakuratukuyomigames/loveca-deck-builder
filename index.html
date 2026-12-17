@@ -52,7 +52,7 @@
       align-items: center;
       gap: 6px;
     }
-    #lv-usage-button {
+    #lv-usage-button, #lv-settings-button {
       appearance: none;
       box-sizing: border-box;
       min-height: 44px;
@@ -68,13 +68,32 @@
       white-space: nowrap;
       cursor: pointer;
     }
+    #lv-settings-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      min-width: 44px;
+      padding: 0;
+      font-size: 25px;
+      line-height: 1;
+    }
+    #lv-usage-button .lv-usage-short { display: none; }
+    @media (max-width: 480px) {
+      #lv-site-header { padding-left: 12px; padding-right: 12px; }
+      .lv-header-inner { gap: 6px; }
+      #lv-header-actions { gap: 4px; }
+      #lv-usage-button { min-width: 44px; padding-left: 7px; padding-right: 7px; }
+      #lv-usage-button .lv-usage-full { display: none; }
+      #lv-usage-button .lv-usage-short { display: inline; }
+    }
     @media (max-width: 360px) {
       #lv-site-header { padding-left: 12px; padding-right: 12px; }
       .lv-header-inner { gap: 6px; }
       #lv-header-actions { gap: 4px; }
       #lv-usage-button, #loveca-auth #la-title { padding-left: 7px; padding-right: 7px; }
     }
-    #lv-usage-dialog {
+    #lv-usage-dialog, #lv-settings-dialog {
       box-sizing: border-box;
       width: min(460px, calc(100% - 32px));
       max-height: min(85vh, 720px);
@@ -88,8 +107,21 @@
       font: 14px/1.7 sans-serif;
       box-shadow: 0 12px 40px #26132226;
     }
-    #lv-usage-dialog:not([open]) { display: none; }
-    #lv-usage-dialog::backdrop { background: #20202b75; }
+    #lv-usage-dialog:not([open]), #lv-settings-dialog:not([open]) { display: none; }
+    #lv-usage-dialog::backdrop, #lv-settings-dialog::backdrop { background: #20202b75; }
+    #lv-settings-dialog { width: min(480px, calc(100% - 28px)); }
+    .lv-settings-body { padding: 18px 16px 20px; background: #f5f6fa; }
+    .lv-settings-section { margin: 0 0 16px; }
+    .lv-settings-section:last-child { margin-bottom: 0; }
+    .lv-settings-section h3 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: #555966; }
+    .lv-settings-group { padding: 16px; border: 1px solid #e2e3e9; border-radius: 12px; background: #fff; }
+    .lv-settings-group label { display: block; margin: 0 0 8px; color: #222; font-size: 15px; font-weight: 700; }
+    .lv-settings-group select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px; border: 1px solid #d6d9e0; border-radius: 8px; background: #f6f7f9; color: #222; font: 15px sans-serif; }
+    .lv-settings-note { margin: 10px 0 0; font-size: 13px; color: #62636b; line-height: 1.55; }
+    .lv-settings-save { margin: 14px 0 0; font-size: 12px; color: #62636b; text-align: center; }
+    @media (max-width: 480px) {
+      #lv-settings-dialog { width: calc(100% - 24px); }
+    }
     .lv-usage-heading {
       position: sticky;
       top: 0;
@@ -108,7 +140,7 @@
     .lv-usage-body h3 { font-size: 15px; color: #a82064; margin: 14px 0 4px; }
     .lv-usage-body h3:first-of-type { margin-top: 0; }
     .lv-usage-body a { color: #a82064; text-decoration: underline; }
-    #lv-usage-close {
+    #lv-usage-close, #lv-settings-close {
       min-height: 44px;
       padding: 8px 14px;
       border: 1px solid #d6d9e0;
@@ -119,7 +151,7 @@
       cursor: pointer;
       white-space: nowrap;
     }
-    #lv-usage-button:focus-visible, #lv-usage-close:focus-visible {
+    #lv-usage-button:focus-visible, #lv-usage-close:focus-visible, #lv-settings-button:focus-visible, #lv-settings-close:focus-visible {
       outline: 2px solid #92205a;
       outline-offset: 2px;
     }
@@ -301,10 +333,31 @@
     <div class="lv-header-inner" id="lv-header-inner">
       <h1 class="lv-site-title">ラブカ デッキビルダー</h1>
       <div id="lv-header-actions">
-        <button type="button" id="lv-usage-button" aria-haspopup="dialog" aria-controls="lv-usage-dialog">使用上の注意</button>
+        <button type="button" id="lv-usage-button" aria-label="使用上の注意" aria-haspopup="dialog" aria-controls="lv-usage-dialog"><span class="lv-usage-full">使用上の注意</span><span class="lv-usage-short" aria-hidden="true">注意</span></button>
+        <button type="button" id="lv-settings-button" aria-label="設定" aria-haspopup="dialog" aria-controls="lv-settings-dialog" title="設定"><span aria-hidden="true">⚙︎</span></button>
       </div>
     </div>
   </header>
+  <dialog id="lv-settings-dialog" aria-labelledby="lv-settings-title">
+    <div class="lv-usage-heading">
+      <h2 id="lv-settings-title">設定</h2>
+      <button type="button" id="lv-settings-close" autofocus>閉じる</button>
+    </div>
+    <div class="lv-settings-body">
+      <section class="lv-settings-section" aria-labelledby="lv-settings-search-title">
+        <h3 id="lv-settings-search-title">カード検索</h3>
+        <div class="lv-settings-group">
+          <label for="lv-search-quantity-mode">枚数変更方法</label>
+          <select id="lv-search-quantity-mode">
+            <option value="detail">詳細画面で変更（従来）</option>
+            <option value="quick">検索結果から直接変更（＋／−）</option>
+          </select>
+          <p class="lv-settings-note">直接変更を選ぶと、検索結果の各カードに枚数変更ボタンが表示されます。</p>
+        </div>
+      </section>
+      <p class="lv-settings-save">設定はこの端末に自動保存されます。</p>
+    </div>
+  </dialog>
   <dialog id="lv-usage-dialog" aria-labelledby="lv-usage-title">
     <div class="lv-usage-heading">
       <h2 id="lv-usage-title">使用上の注意</h2>
@@ -340,6 +393,20 @@
       if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
     });
     dialog.addEventListener("close", () => trigger.focus({preventScroll: true}));
+    const settings = document.getElementById("lv-settings-dialog");
+    const settingsTrigger = document.getElementById("lv-settings-button");
+    settingsTrigger.addEventListener("click", () => {
+      const account = document.getElementById("loveca-auth");
+      if (account) account.open = false;
+      if (!settings.open) settings.showModal();
+    });
+    document.getElementById("lv-settings-close").addEventListener("click", () => settings.close());
+    settings.addEventListener("click", event => {
+      if (event.target !== settings) return;
+      const r = settings.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) settings.close();
+    });
+    settings.addEventListener("close", () => settingsTrigger.focus({preventScroll: true}));
   })();
   </script>
   <main>
@@ -935,11 +1002,6 @@
   .lv-stats-filter-row select { min-width:0; }
   #lv-stats-filter-upper { grid-column:1/-1; }
   #lv-stats-filter-upper[hidden] { display:none !important; }
-  .lv-search-preferences { margin:10px 0; border:1px solid #d6d9e0; border-radius:10px; background:#fff; }
-  .lv-search-preferences summary { padding:11px 12px; min-height:44px; box-sizing:border-box; cursor:pointer; color:#4b5563; font-size:14px; font-weight:600; }
-  .lv-search-preferences div { padding:0 12px 12px; }
-  .lv-search-preferences label { display:block; margin:0 0 5px; font-size:13px; font-weight:600; color:#374151; }
-  .lv-search-preferences select { width:100%; min-height:44px; box-sizing:border-box; border:1px solid #d6d9e0; border-radius:8px; background:#f6f7f9; color:#222; font-size:14px; padding:8px; }
   .lv-search-quick-controls { display:none; }
   #cards[data-quantity-mode="quick"] .lv-search-quantity { display:none; }
   #cards[data-quantity-mode="quick"] .lv-search-blade-info { display:none; }
@@ -1040,16 +1102,6 @@
       <input id="search" type="search" aria-label="カード名・カード番号" placeholder="カード名・カード番号で検索">
       <input id="lv-effect-search" type="search" aria-label="効果テキスト検索" placeholder="効果テキスト（例：控え室 手札）">
     </div>
-    <details class="lv-search-preferences">
-      <summary>検索結果の表示設定</summary>
-      <div>
-        <label for="lv-search-quantity-mode">枚数変更方法</label>
-        <select id="lv-search-quantity-mode">
-          <option value="detail">詳細画面で変更（従来）</option>
-          <option value="quick">検索結果から直接変更（＋／−）</option>
-        </select>
-      </div>
-    </details>
     <div id="status">カードデータの接続設定待ち</div>
     <div id="cards"></div>
     <button id="lv-more-cards" type="button" hidden>さらに表示</button>
