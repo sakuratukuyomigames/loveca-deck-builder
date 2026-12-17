@@ -288,6 +288,50 @@ def needs_detail(sample, row):
         return not verified_member(old_icons(row))
     return False
 
+
+# スタッツはカード取得時に一度だけ計算し、既存JSON欄に保存する。
+# 不明な値を0扱いしない。初期値として効果による増減は含めない。
+LV_MEMBER_HEART_TOKEN = re.compile(r"(ALL|無色|[赤黄緑青紫桃橙無])\s*\+?([0-9]*)", re.I)
+LV_STAT_GAIN = r"(?:(?:を|が)(?:(?:[0-9]+|[一二三四五六七八九十]+|X|その数|同じ数)(?:つ|個|本)?(?:ずつ|まで)?)?(?:得る|得て|獲得する|追加する|追加される|増やす|増える|増加する|加える)|(?:を|が)?\+[0-9]+)"
+LV_BLADE_GAIN = re.compile(r"(?:\[(?:blade|ブレード)\]|ブレード(?:数|本数)?)" + LV_STAT_GAIN, re.I)
+LV_HEART_GAIN = re.compile(r"(?:\[(?:heart_?0[1-6]|[桃赤黄緑青紫橙無]ハート|ALLハート)\]|ハート(?:数|の数)?)" + LV_STAT_GAIN, re.I)
+
+def lv_member_heart_total(sample):
+    raw = sample.get("heart")
+    text = unicodedata.normalize("NFKC", raw).strip() if isinstance(raw, str) else ""
+    if re.fullmatch(r"(?:0|なし|[-－―—–]+)", text):
+        return 0
+    if text:
+        matches = list(LV_MEMBER_HEART_TOKEN.finditer(text))
+        if matches and not re.sub(r"[\s,、/・]+", "", LV_MEMBER_HEART_TOKEN.sub("", text)):
+            return sum(int(m.group(2)) if m.group(2) else 1 for m in matches)
+        return None
+    # 公式の構造化された色別の値が揃っている場合のみ、空欄のハートを補う。
+    values = [as_number(sample.get(f"heart{i:02d}")) for i in range(1, 7)]
+    if all(v is not None for v in values):
+        extra = [as_number(sample.get(k)) for k in ("heart0", "heart07", "heart08") if k in sample]
+        if all(v is not None for v in extra):
+            return sum(values) + sum(extra)
+    return None
+
+def lv_stat_effect_categories(raw):
+    text = unicodedata.normalize("NFKC", html.unescape(re.sub(r"<[^>]+>", "", raw or "")))
+    text = re.sub(r"\s+", "", text)
+    text = re.sub(r"(?:ブレードハート|必要(?:な)?ハート)", "#", text)
+    return [tag for tag, pattern in (("blade_add", LV_BLADE_GAIN), ("heart_add", LV_HEART_GAIN)) if pattern.search(text)]
+
+def lv_search_hearts(sample, kind):
+    result = {"raw": sample.get("heart")}
+    if kind == "メンバー":
+        blade_count = as_number(sample.get("attack"))
+        heart_count = lv_member_heart_total(sample)
+        result["search_stats"] = {
+            "version": 1,
+            "total": blade_count + heart_count if blade_count is not None and heart_count is not None else None,
+            "effect_categories": lv_stat_effect_categories(sample.get("text")),
+        }
+    return result
+
 def convert(sample, row, detail, groups, attempted=False):
     kind = sample["card_kind"]
     old = old_icons(row)
@@ -328,7 +372,7 @@ def convert(sample, row, detail, groups, attempted=False):
         "rarity": sample.get("rare"),
         "image_url": sample.get("picture"),
         "colors": {"raw": sample.get("color")},
-        "hearts": {"raw": sample.get("heart")},
+        "hearts": lv_search_hearts(sample, kind),
         "blade_hearts": blade_hearts,
         "blade": as_number(sample.get("attack")) if kind != "ライブ" else None,
         "effect_text": sample.get("text"),
@@ -433,6 +477,7 @@ def main():
     print("LIVE SCORE:", sum(c["score"] is not None for c in lives), "/", len(lives), flush=True)
     print("LIVE ICONS:", sum(c["blade_hearts"].get("verified") is True for c in lives), "/", len(lives), flush=True)
     print("MEMBER ICONS:", sum(c["blade_hearts"].get("verified") is True for c in members), "/", len(members), flush=True)
+    print("MEMBER STATS:", sum(c["hearts"]["search_stats"]["total"] is not None for c in members), "/", len(members), flush=True)
     print("DETAIL ATTEMPTS:", len(details), flush=True)
     print("PRODUCT NAMES:", sum(bool(c["colors"]["source_product"].get("name")) for c in converted_cards), "/", len(converted_cards), flush=True)
     print("PRODUCT RELEASE DATES:", sum(bool(c["colors"]["source_product"].get("release_date")) for c in converted_cards), "/", len(converted_cards), flush=True)
