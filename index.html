@@ -452,6 +452,10 @@
 </section>
 </div>
 <div id="search-page">
+    <div class="lv-search-fields">
+      <input id="search" type="search" aria-label="カード名・カード番号" placeholder="カード名・カード番号で検索">
+      <input id="lv-effect-search" type="search" aria-label="効果テキスト検索" placeholder="効果テキスト（例：控え室 手札）">
+    </div>
 
 <div class="lv-card-filters">
   <div class="lv-filter-grid">
@@ -505,6 +509,14 @@
         <option value="__other__">その他</option>
       </select>
     </div>
+  </div>
+  <div class="lv-filter-group-buttons" role="group" aria-label="詳細検索">
+    <button type="button" class="lv-filter-group-button" data-filter-group="numbers" aria-expanded="false" aria-controls="lv-filter-panel-numbers"><span>コスト・数値</span><span class="lv-filter-count" hidden></span></button>
+    <button type="button" class="lv-filter-group-button" data-filter-group="hearts" aria-expanded="false" aria-controls="lv-filter-panel-hearts"><span>ハート・効果</span><span class="lv-filter-count" hidden></span></button>
+    <button type="button" class="lv-filter-group-button" data-filter-group="collection" aria-expanded="false" aria-controls="lv-filter-panel-collection"><span>収録・規制</span><span class="lv-filter-count" hidden></span></button>
+  </div>
+  <section id="lv-filter-panel-numbers" class="lv-filter-panel" aria-label="コスト・数値" hidden>
+  <div class="lv-filter-grid lv-filter-number-grid">
     <div class="lv-filter-field">
       <label for="cost-filter">コスト</label>
       <select id="cost-filter">
@@ -584,7 +596,7 @@
       </select>
     </div>
   </div>
-  <div class="lv-filter-extra">
+  <div class="lv-filter-field lv-stat-field">
     <label for="lv-stats-filter">スタッツ（ブレード＋所持ハート）</label>
     <div class="lv-stats-filter-row">
       <select id="lv-stats-filter"><option value="">すべて</option></select>
@@ -594,35 +606,8 @@
       <select id="lv-stats-filter-upper" aria-label="スタッツの上限" hidden><option value="">上限なし</option></select>
     </div>
   </div>
-  <div class="lv-filter-extra">
-    <label for="lv-effect-category-filter">効果分類（自動判定）</label>
-    <select id="lv-effect-category-filter">
-      <option value="">すべて</option>
-      <option value="blade_add">ブレード追加</option>
-      <option value="heart_add">ハート追加</option>
-      <option value="both">ブレード・ハート追加（両方）</option>
-    </select>
-  </div>
-  <div class="lv-filter-extra">
-    <label for="lv-expansion-filter">収録弾</label>
-    <select id="lv-expansion-filter">
-      <option value="">すべての収録弾</option>
-    </select>
-  </div>
-  <div class="lv-filter-extra">
-    <label for="lv-rarity-filter">レアリティ</label>
-    <select id="lv-rarity-filter">
-      <option value="">すべて</option>
-      <option value="lowest">最低レアリティのみ</option>
-      <option value="higher">高レアリティのみ</option>
-    </select>
-  </div>
-  <div class="lv-filter-extra">
-    <label for="lv-pr-month-filter">PRカードの配布開始月</label>
-    <select id="lv-pr-month-filter">
-      <option value="">指定なし</option>
-    </select>
-  </div>
+  </section>
+  <section id="lv-filter-panel-hearts" class="lv-filter-panel" aria-label="ハート・効果" hidden>
   <div class="lv-filter-heart-group">
     <label for="heart-filter">ハート（所持・必要）</label>
     <div id="lv-heart-filter-rows">
@@ -689,6 +674,37 @@
       </select>
   </div>
   <div class="lv-filter-extra">
+    <label for="lv-effect-category-filter">効果分類（自動判定）</label>
+    <select id="lv-effect-category-filter">
+      <option value="">すべて</option>
+      <option value="blade_add">ブレード追加</option>
+      <option value="heart_add">ハート追加</option>
+      <option value="both">ブレード・ハート追加（両方）</option>
+    </select>
+  </div>
+  </section>
+  <section id="lv-filter-panel-collection" class="lv-filter-panel" aria-label="収録・規制" hidden>
+  <div class="lv-filter-extra">
+    <label for="lv-expansion-filter">収録弾</label>
+    <select id="lv-expansion-filter">
+      <option value="">すべての収録弾</option>
+    </select>
+  </div>
+  <div class="lv-filter-extra">
+    <label for="lv-rarity-filter">レアリティ</label>
+    <select id="lv-rarity-filter">
+      <option value="">すべて</option>
+      <option value="lowest">最低レアリティのみ</option>
+      <option value="higher">高レアリティのみ</option>
+    </select>
+  </div>
+  <div class="lv-filter-extra">
+    <label for="lv-pr-month-filter">PRカードの配布開始月</label>
+    <select id="lv-pr-month-filter">
+      <option value="">指定なし</option>
+    </select>
+  </div>
+  <div class="lv-filter-extra">
     <label for="lv-point-filter">ラブカポイント</label>
     <select id="lv-point-filter">
       <option value="">すべて</option>
@@ -696,7 +712,8 @@
       <option value="0">0pt（対象外）</option>
     </select>
   </div>
-  <div class="lv-filter-extra">
+  </section>
+  <div class="lv-filter-sort">
     <div class="lv-sort-row">
       <div>
         <label for="lv-sort">並び替え</label>
@@ -720,7 +737,6 @@
         </select>
       </div>
     </div>
-    <button id="lv-reset-search" type="button">検索条件をリセット</button>
     <p id="lv-sort-note" hidden></p>
   </div>
 </div>
@@ -728,8 +744,8 @@
   .lv-card-filters {
     display: grid;
     gap: 10px;
-    margin: 12px 0;
-    padding: 12px;
+    margin: 8px 0;
+    padding: 10px;
     border: 1px solid #e4e6eb;
     border-radius: 12px;
     background: #fff;
@@ -815,7 +831,31 @@
   .lv-sort-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(92px, 30%); gap: 8px; }
   .lv-sort-row > div { min-width: 0; }
   #lv-expansion-filter { text-overflow: ellipsis; }
-  #lv-reset-search { display: block; width: 100%; min-height: 34px; margin-top: 8px; background: #fff; border: 1px solid #d6d9e0; border-radius: 8px; color: #555; font-size: 13px; }
+  .lv-filter-group-buttons { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .lv-filter-group-button {
+    box-sizing:border-box; min-width:0; min-height:44px;
+    display:flex; align-items:center; justify-content:center; gap:4px;
+    padding:6px 3px; border:1px solid #d6d9e0; border-radius:8px;
+    background:#f8f9fb; color:#4b5563; font:700 12px/1.3 sans-serif; cursor:pointer;
+  }
+  .lv-filter-group-button[aria-expanded="true"] { background:#fce7f3; color:#a82064; border-color:#ec4899; }
+  .lv-filter-group-button[data-active="true"]:not([aria-expanded="true"]) { border-color:#e9a4c9; color:#a82064; background:#fff3f9; }
+  .lv-filter-count { flex-shrink:0; min-width:16px; padding:2px 3px; border-radius:9px; font-size:10px; text-align:center; background:#c82c79; color:white; }
+  .lv-filter-count[hidden], .lv-filter-panel[hidden] { display:none !important; }
+  .lv-filter-panel { display:grid; gap:10px; min-width:0; padding:10px; border:1px solid #ebdce5; border-radius:9px; background:#fffafd; }
+  .lv-filter-panel > :first-child { border-top:0; padding-top:0; }
+  .lv-filter-panel .lv-filter-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .lv-stat-field { border-top:1px solid #e4e6eb; padding-top:10px; }
+  .lv-filter-sort { min-width:0; border-top:1px solid #e4e6eb; padding-top:9px; }
+  .lv-search-result-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0 10px; }
+  .lv-search-result-toolbar #status { margin:0; min-width:0; font-size:14px; line-height:1.4; }
+  #lv-reset-search { flex-shrink:0; min-height:40px; padding:7px 10px; background:#fff; border:1px solid #d6d9e0; border-radius:8px; color:#555; font:600 12px sans-serif; cursor:pointer; }
+  #lv-reset-search:disabled { opacity:.65; }
+  @media(max-width:360px) {
+    .lv-filter-group-button { font-size:11px; gap:2px; padding:5px 2px; }
+    .lv-filter-count { min-width:13px; padding:2px; font-size:10px; }
+    .lv-filter-panel .lv-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
   #lv-sort-note { font-size: 11px; color: #666; margin: 6px 0 0; }
   #lv-deck-completion { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #a16207; overflow-wrap: anywhere; }
   #lv-deck-completion[data-complete="true"] { color: #16803c; }
@@ -1010,7 +1050,9 @@
   .lv-search-quick-controls button:disabled { color:#92929a; border-color:#dedee1; background:#f2f2f4; cursor:default; }
   .lv-search-quick-controls .lv-quick-count { text-align:center; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
   .lv-card-icon-details { white-space: pre-wrap; line-height: 1.45; }
-  .lv-search-fields { display: grid; gap: 8px; }
+  .lv-search-fields { display:grid; grid-template-columns:1fr; gap:6px; }
+  .lv-search-fields input { min-height:44px; padding:10px 12px; background:#fff; border:1px solid #d6d9e0; border-radius:10px; font-size:16px; }
+  @media(min-width:680px) { .lv-search-fields { grid-template-columns:1fr 1fr; } }
   .lv-effect-preview {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -1098,11 +1140,10 @@
     .lv-card-variant-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 </style>
-    <div class="lv-search-fields">
-      <input id="search" type="search" aria-label="カード名・カード番号" placeholder="カード名・カード番号で検索">
-      <input id="lv-effect-search" type="search" aria-label="効果テキスト検索" placeholder="効果テキスト（例：控え室 手札）">
+    <div class="lv-search-result-toolbar">
+      <div id="status" role="status">カードデータの接続設定待ち</div>
+      <button id="lv-reset-search" type="button">条件をリセット</button>
     </div>
-    <div id="status">カードデータの接続設定待ち</div>
     <div id="cards"></div>
     <button id="lv-more-cards" type="button" hidden>さらに表示</button>
 </div>
@@ -2535,7 +2576,40 @@ function lvSyncUnitFilter(selectedSeries) {
   lvLastUnitSeries = selectedSeries;
 }
 
+function lvInitFilterGroups() {
+  const buttons = [...document.querySelectorAll(".lv-filter-group-button")];
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const opening = button.getAttribute("aria-expanded") !== "true";
+      for (const item of buttons) {
+        const open = item === button && opening;
+        item.setAttribute("aria-expanded", String(open));
+        document.getElementById(item.getAttribute("aria-controls")).hidden = !open;
+      }
+    });
+  }
+}
+
+function lvUpdateFilterGroupCounts() {
+  const value = id => document.getElementById(id).value !== "";
+  const counts = {
+    numbers: LV_NUMERIC_SEARCH_FIELDS.filter(field => lvNumericSearchActive(lvReadNumericSearch(field.id))).length,
+    hearts: lvReadSearchHeartFilters().length + Number(value("blade-heart-filter")) + Number(value("lv-effect-category-filter")),
+    collection: ["lv-expansion-filter","lv-rarity-filter","lv-pr-month-filter","lv-point-filter"].filter(value).length
+  };
+  for (const button of document.querySelectorAll(".lv-filter-group-button")) {
+    const count = counts[button.dataset.filterGroup] || 0;
+    const badge = button.querySelector(".lv-filter-count");
+    badge.hidden = count === 0;
+    badge.textContent = count ? String(count) : "";
+    button.dataset.active = String(count > 0);
+    const label = button.firstElementChild.textContent;
+    button.setAttribute("aria-label", count ? label + "（" + count + "条件適用中）" : label);
+  }
+}
+
 function renderCards() {
+      lvUpdateFilterGroupCounts();
       const keyword = document.getElementById("search")
   .value.trim().toLowerCase();
 const effectTerms = lvEffectTerms(document.getElementById("lv-effect-search").value);
@@ -2781,6 +2855,7 @@ element.addEventListener("click", () => {
     }
 
     lvInitSearchQuantityMode();
+    lvInitFilterGroups();
     document.getElementById("search")
       .addEventListener("input", renderCards);
     document.getElementById("lv-effect-search")
