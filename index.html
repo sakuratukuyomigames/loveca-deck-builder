@@ -1023,6 +1023,42 @@
   .lv-analysis-bar span { display: block; height: 100%; border-radius: inherit; background: #ec4899; }
   .lv-analysis-row .lv-analysis-amount { text-align: right; font-weight: 700; }
   .lv-analysis-row .lv-analysis-average { text-align: right; color: #555; font-size: 11px; }
+  .lv-analysis-member-counts {
+    margin-top: 12px;
+    border: 1px solid #d6d9e0;
+    border-radius: 8px;
+    background: #f5f6fa;
+    overflow: hidden;
+  }
+  .lv-analysis-member-counts > summary {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+  }
+  .lv-analysis-member-counts > summary::-webkit-details-marker { display: none; }
+  .lv-analysis-member-counts > summary::after { content: "▾"; flex-shrink: 0; }
+  .lv-analysis-member-counts[open] > summary::after { content: "▴"; color: #a82064; }
+  .lv-analysis-member-counts > summary:focus-visible { outline: 2px solid #a82064; outline-offset: -2px; }
+  .lv-analysis-member-list { padding: 0 12px 8px; }
+  .lv-analysis-member-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 0;
+    border-top: 1px solid #e1e3e9;
+    font-size: 13px;
+  }
+  .lv-analysis-member-row span { min-width: 0; overflow-wrap: anywhere; }
+  .lv-analysis-member-row strong { flex-shrink: 0; white-space: nowrap; }
   #lv-deck-more .lv-extra { margin: 6px 0; }
   @media (max-width: 360px) {
     .lv-deck-actions button { font-size: 11px; }
@@ -1686,10 +1722,51 @@ function lvAnalysisDistribution(rows, unit, withBlade) {
   return list;
 }
 
+// 同じ名前のメンバーカードは、カード番号・イラスト・レアリティに関係なく合算。
+function lvMemberNameCounts(cards) {
+  const names = new Map();
+  let unknown = 0;
+  for (const card of cards) {
+    if (card.card_type !== "メンバー") continue;
+    const name = typeof card.name === "string" ? card.name.trim() : "";
+    if (!name) {
+      unknown++;
+      continue;
+    }
+    const key = name.normalize("NFKC").replace(/\s+/g, "");
+    const row = names.get(key) || { name, count: 0 };
+    row.count++;
+    names.set(key, row);
+  }
+  return {
+    rows: [...names.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ja")),
+    unknown
+  };
+}
+
+function lvRenderMemberNameCounts(cards, open = false) {
+  const { rows, unknown } = lvMemberNameCounts(cards);
+  const details = lvAnalysisElement("details", "lv-analysis-member-counts");
+  details.open = open;
+  details.append(lvAnalysisElement("summary", "", "メンバー別採用枚数"));
+  const list = lvAnalysisElement("div", "lv-analysis-member-list");
+  for (const row of rows) {
+    const line = lvAnalysisElement("div", "lv-analysis-member-row");
+    line.append(lvAnalysisElement("span", "", row.name),
+      lvAnalysisElement("strong", "", row.count + "枚"));
+    list.append(line);
+  }
+  if (!rows.length) list.append(lvAnalysisElement("p", "lv-analysis-caption", "採用中のメンバーがありません。"));
+  if (unknown) list.append(lvAnalysisElement("p", "lv-stat-unknown", "名前未取得：" + unknown + "枚"));
+  details.append(list);
+  return details;
+}
+
 function renderDeckStats() {
   const stats = document.getElementById("deck-stats");
   if (!stats) return;
   const a = lvAnalyzeDeck(deck);
+  const memberCountsOpen = stats.querySelector(".lv-analysis-member-counts")?.open ?? false;
   stats.replaceChildren();
 
   const tabs = lvAnalysisElement("div", "lv-analysis-tabs");
@@ -1746,6 +1823,7 @@ function renderDeckStats() {
     stats.append(lvAnalysisDistribution(rows, "点", false));
     if (a.scoreUnknown) warn("スコア未取得：" + a.scoreUnknown + "枚");
   }
+  stats.append(lvRenderMemberNameCounts(deck, memberCountsOpen));
 }
 // 比較用に最新カード情報を重ねる。編集中・保存済みデッキは変更しない。
 function lvComparisonSnapshot(cards, catalog) {
