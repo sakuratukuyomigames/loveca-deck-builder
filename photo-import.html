@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>写真からデッキ作成 | Loveca Deck Builder</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Noto Sans JP",sans-serif;color:#272831;background:#f3f4f7;--pink:#d83285;--line:#dedfe7;--muted:#666b78}*{box-sizing:border-box}body{margin:0}header{background:var(--pink);color:#fff;padding:18px max(16px,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:12px}header strong{font-size:18px}header a{color:white;font-size:13px}main{max-width:980px;margin:auto;padding:18px 16px 40px}h1{font-size:24px;margin:0 0 12px}h2{font-size:18px;margin:0 0 12px}p{line-height:1.55}.panel{background:#fff;border:1px solid var(--line);border-radius:15px;padding:16px;margin-bottom:14px}.note,.hint{color:var(--muted);font-size:13px;margin:6px 0 12px}.warning{color:#955b15;font-size:13px}.status{font-size:14px;font-weight:600}button,input,select{font:inherit;color:inherit;min-height:44px;border:1px solid #d0d2dc;border-radius:9px;background:#fafafa;padding:9px 12px}button{cursor:pointer;font-weight:600}button.primary{background:var(--pink);border-color:var(--pink);color:white}button:disabled{opacity:.45;cursor:not-allowed}button.active{border-color:var(--pink);background:#fce9f4;color:#ac216b}input[type=file]{width:100%;font-size:14px}input[type=search],input[type=text]{width:100%;background:#fff}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.photo{position:relative;width:100%;overflow:hidden;border-radius:10px;background:#171923;margin-top:10px}canvas{display:block;width:100%;height:auto}.photo.add canvas{touch-action:none}.photo.empty{display:none}.layout{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.row{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}.preview{width:84px;max-height:135px;object-fit:contain;align-self:start;background:#eee;border-radius:5px}.rowtop{display:flex;align-items:center;justify-content:space-between;gap:5px}.rowtop strong{font-size:14px}.small{font-size:12px;min-height:36px;padding:7px 10px}.quantity{display:flex;align-items:center;gap:6px;margin-top:8px}.quantity button{min-width:42px;padding:5px}.qty{font-size:18px;min-width:25px;text-align:center;font-weight:700}.results{max-height:220px;overflow:auto;border-radius:8px;margin:5px 0;background:#f8f8fa}.choice{display:block;text-align:left;width:100%;font-size:13px;border:none;border-bottom:1px solid #e4e4eb;border-radius:0;background:white}.choice:last-child{border-bottom:0}.sub{display:block;font-size:11px;font-weight:400;color:var(--muted)}.selected{font-size:14px;font-weight:700;padding:8px 0;overflow-wrap:anywhere}.confirmed{color:#16804a}.counts{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.counts span{background:#f5f5f8;border-radius:8px;padding:8px;font-weight:600;font-size:13px}.counts .over{background:#fce6eb;color:#a22349}.sticky{position:sticky;bottom:0;background:#fffefc;border:1px solid var(--line);box-shadow:0 -3px 18px #0001;border-radius:14px;padding:14px;z-index:2}a.link{display:block;text-align:center;text-decoration:none;background:var(--pink);color:#fff;border-radius:10px;font-weight:700;padding:13px}a.link[aria-disabled=true]{pointer-events:none;opacity:.45}label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}.sr{position:absolute;left:-10000px}.tag{font-size:11px;font-weight:600;color:#8c482b;background:#fff4e4;padding:4px 7px;border-radius:6px}.row.selected-row{background:#fff5fa}.err{color:#ad2549}
+@media(min-width:800px){.layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.left{align-self:start;position:sticky;top:10px}.panel{padding:18px}}
+</style></head><body>
+<header><strong>Loveca Deck Builder</strong><a href="https://loveca-deck-builder.pages.dev/">本番サイトへ</a></header>
+<main><h1>写真からデッキ作成 <span class="tag">試験版</span></h1><p class="note">画像は端末内で処理します。候補・枚数は推定です。カード以外の領域や重なった別カードが含まれる場合もあるため、必ず確認してください。デッキは確認後に共有URLとして開けます。</p>
+<div class="layout"><div class="left"><section class="panel">
+<h2>写真を選ぶ</h2><input id="file" type="file" accept="image/*" aria-label="デッキ写真">
+<p id="detect-status" class="status" role="status">写真を選択してください。</p>
+<div class="actions"><button id="detect" disabled>領域を再検出</button><select id="threshold" aria-label="明るさによる検出感度"><option value="135">検出感度 高</option><option value="145" selected>検出感度 標準</option><option value="170">検出感度 低</option></select><button id="add-region" disabled>＋ 領域追加</button></div>
+<div id="photo" class="photo empty"><canvas id="canvas" aria-label="カード領域の検出画像"></canvas></div><p class="hint" id="photo-help">番号をタップすると該当カードに移動します。検出されなかったカードは「領域追加」で囲んでください。</p></section>
+<section class="panel"><h2>カードデータ</h2><p id="catalog-status" class="status" role="status">取得中…</p><p class="note">全カードの手動検索に対応。画像照合は実験用の15カード分のみ対応しているため、未対応カードは手動で検索してください。</p><button id="reload">カードデータを再取得</button></section></div>
+<div><section class="panel"><h2>認識結果の確認</h2><p id="progress" class="note">読み込んだ写真から領域を表示します。</p><div id="rows"></div><button id="add-manual">＋ カードを検索して追加</button></section>
+<section class="panel sticky"><label for="name">デッキ名</label><input id="name" type="text" value="写真から作成したデッキ" maxlength="200"><div class="counts" id="counts"></div><p class="warning" id="validation"></p><a id="open" class="link" aria-disabled="true">確認済みデッキを開く</a><p class="hint">本番サイトで確認・保存するまでは既存デッキを変更しません。</p></section></div></div></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), canvas=$("canvas"), ctx=canvas.getContext("2d",{willReadFrequently:true});
+const src=document.createElement("canvas"), sc=src.getContext("2d",{willReadFrequently:true});
+const types={"メンバー":48,"ライブ":12,"エネルギー":12}, IMAGE="https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/";
+const PUBLIC="https://loveca-deck-builder.pages.dev/", DB="https://gsukwasgetofxdiysdsu.supabase.co";
+const KEY="sb_publishable_CNjmZrO04cmLcyHjzW8XmQ_eM-Bs1xv";
+let catalog=[],byId=new Map(),regions=[],serial=0,loaded=false,adding=false,drag=null,selected=null,loadSerial=0,catalogSerial=0;
+let fingerprintIndex=[];
+const h=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+const button=(s,fn,cls)=>{const b=h("button",s,cls);b.type="button";b.onclick=fn;return b;};
+const base=n=>String(n).replace(/-[^-]+$/,"").toUpperCase();
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+function hull(points){const p=points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const a=[],b=[];for(const v of p){while(a.length>1&&cross(a[a.length-2],a.at(-1),v)<=0)a.pop();a.push(v);}for(const v of p.slice().reverse()){while(b.length>1&&cross(b[b.length-2],b.at(-1),v)<=0)b.pop();b.push(v);}return a.slice(0,-1).concat(b.slice(0,-1));}
+function quad(points,box){let p=hull(points);while(p.length>4){let i=0,min=Infinity;for(let j=0;j<p.length;j++){const v=Math.abs(cross(p[(j+p.length-1)%p.length],p[j],p[(j+1)%p.length]));if(v<min){i=j;min=v;}}p.splice(i,1);}if(p.length!==4)return boxQuad(box);let start=0;for(let i=1;i<4;i++)if(p[i][0]+p[i][1]<p[start][0]+p[start][1])start=i;p=p.slice(start).concat(p.slice(0,start));if(p[1][0]<p[3][0])p=[p[0],p[3],p[2],p[1]];return p;}
+function boxQuad(b){return [[b.x,b.y],[b.x+b.w-1,b.y],[b.x+b.w-1,b.y+b.h-1],[b.x,b.y+b.h-1]];}
+function detectRegions(pixels,w,ht,threshold=160){
+ const n=w*ht,mask=new Uint8Array(n),erode=new Uint8Array(n),open=new Uint8Array(n),queue=new Int32Array(n);
+ for(let i=0;i<n;i++){const j=i*4;mask[i]=(pixels[j]*.299+pixels[j+1]*.587+pixels[j+2]*.114)>=threshold?1:0;}
+ for(let y=1;y<ht-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;erode[i]=mask[i]&mask[i-1]&mask[i+1]&mask[i-w]&mask[i+w];}
+ for(let y=1;y<ht-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;open[i]=erode[i]|erode[i-1]|erode[i+1]|erode[i-w]|erode[i+w];}
+ const result=[];
+ for(let i=0;i<n;i++){if(!open[i])continue;let k=0,end=1;queue[0]=i;open[i]=0;
+ let xmin=w,xmax=0,ymin=ht,ymax=0;const left=new Int32Array(ht);left.fill(w);const right=new Int32Array(ht);right.fill(-1);
+ while(k<end){const p=queue[k++],y=Math.floor(p/w),x=p-y*w;xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);left[y]=Math.min(left[y],x);right[y]=Math.max(right[y],x);
+ for(const q of [x>0?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(q>=0&&q<n&&open[q]){open[q]=0;queue[end++]=q;}}
+ const bw=xmax-xmin+1,bh=ymax-ymin+1,area=bw*bh;
+ if(end<n*.0024||bw<w*.045||bh<ht*.055||area>n*.30||end/area<.29||bw/bh>3.1||bw/bh<.26)continue;
+ const points=[];for(let y=ymin;y<=ymax;y++)if(right[y]>=0){points.push([left[y],y],[right[y],y]);}
+ const b={x:xmin,y:ymin,w:bw,h:bh};result.push({box:b,quad:quad(points,b)});
+ }
+ return result.sort((a,b)=>Math.floor(a.box.y/(ht*.15))-Math.floor(b.box.y/(ht*.15))||a.box.x-b.box.x).slice(0,70);
+}
+function detectMulti(pixels,w,ht,threshold){
+ const main=detectRegions(pixels,w,ht,threshold);
+ if(threshold>=170)return main;
+ const detail=detectRegions(pixels,w,ht,170);
+ const area=b=>b.w*b.h, intersection=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+ return main.flatMap(r=>{const b=r.box;const candidates=detail.filter(z=>intersection(b,z.box)/area(z.box)>.92&&area(z.box)/area(b)>.28&&area(z.box)/area(b)<.76);if(candidates.length===2&&intersection(candidates[0].box,candidates[1].box)/Math.min(area(candidates[0].box),area(candidates[1].box))<.35&&(area(candidates[0].box)+area(candidates[1].box))/area(b)>.65)return candidates;return [r];});
+}
+function warp(q){
+ const [a,b,c,d]=q,ratio=(dist(a,b)+dist(d,c))/(dist(a,d)+dist(b,c));
+ const landscape=ratio>1.04,width=landscape?240:200,height=landscape?200:300;
+ const out=document.createElement("canvas");out.width=width;out.height=height;const ox=out.getContext("2d",{willReadFrequently:true}),im=ox.createImageData(width,height);
+ const data=sc.getImageData(0,0,src.width,src.height).data;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){const u=x/(width-1),v=y/(height-1),px=clamp(Math.round((1-v)*((1-u)*a[0]+u*b[0])+v*((1-u)*d[0]+u*c[0])),0,src.width-1),py=clamp(Math.round((1-v)*((1-u)*a[1]+u*b[1])+v*((1-u)*d[1]+u*c[1])),0,src.height-1),j=(y*width+x)*4,k=(py*src.width+px)*4;im.data[j]=data[k];im.data[j+1]=data[k+1];im.data[j+2]=data[k+2];im.data[j+3]=255;}
+ ox.putImageData(im,0,0);return out;
+}
+function fingerprint(c,x,y,w,ht){
+ const z=document.createElement("canvas");z.width=24;z.height=32;const a=z.getContext("2d",{willReadFrequently:true});a.drawImage(c,x,y,w,ht,0,0,24,32);const pix=a.getImageData(0,0,24,32).data;const out=new Uint8Array(111);let k=0;
+ const l=i=>(pix[i]+pix[i+1]+pix[i+2])/3,r=i=>pix[i]-pix[i+1],b=i=>pix[i+2]-pix[i+1];
+ const bit=v=>{if(v)out[k>>3]|=1<<(7-(k&7));k++;};
+ for(let y=5;y<18;y++)for(let x=3;x<20;x++){const i=(y*24+x)*4;bit(l(i)>l(i+4));bit(l(i)>l(i+96));bit(r(i)>r(i+4));bit(b(i)>b(i+96));}return out;
+}
+function pop(n){n=n-((n>>1)&0x55);n=(n&0x33)+((n>>2)&0x33);return (n+(n>>4))&15;}
+function distance(a,b){let d=0;for(let i=0;i<a.length;i++)d+=pop(a[i]^b[i]);return d/(13*17*4);}
+function rank(c){
+ if(!fingerprintIndex.length)return [];
+ const w=c.width,ht=c.height, variants=[];
+ for(let p=0;p<=.42;p+=.06){const y=Math.round(ht*p);variants.push({top:y,bottom:0,f:fingerprint(c,3,y,w-6,ht-y)});if(w>ht)variants.push({top:0,bottom:y,f:fingerprint(c,3,0,w-6,ht-y)});}
+ return fingerprintIndex.map(([id,v])=>{let best={d:1,top:0,bottom:0};for(const q of variants){const d=distance(q.f,v);if(d<best.d)best={d,top:q.top,bottom:q.bottom};}return {id,...best};}).sort((a,b)=>a.d-b.d).slice(0,5);
+}
+function estimateCount(c,front=0,bottom=0){
+ const w=c.width,ht=c.height,num=Math.round(Math.max(front,bottom));if(num<ht*.06)return 1;
+ const p=c.getContext("2d",{willReadFrequently:true}).getImageData(0,0,w,ht).data,values=[];
+ for(let y=1;y<ht;y++){const line=[];const yy=bottom?ht-y:y;for(let x=Math.floor(w*.16);x<w*.84;x+=2){let i=(yy*w+x)*4,j=((yy-1)*w+x)*4;line.push(Math.abs((p[i]+p[i+1]+p[i+2]-p[j]-p[j+1]-p[j+2])/3));}line.sort((a,b)=>a-b);values.push(line[Math.floor(line.length*.55)]);}
+ const limit=clamp(num+Math.round(ht*.02),3,ht-2),peaks=[];
+ for(let y=1;y<limit;y++)if(values[y]>values[y-1]&&values[y]>=values[y+1]&&values[y]>5)peaks.push(y);
+ peaks.sort((a,b)=>values[b]-values[a]);const kept=[];for(const v of peaks)if(kept.every(k=>Math.abs(k-v)>=ht*.065))kept.push(v);kept.sort((a,b)=>a-b);
+ if(!kept.length||kept[0]>ht*.06)kept.unshift(0);return clamp(kept.length,1,4);
+}
+function newRow(found=null){const row={id:++serial,box:found?.box,quad:found?.quad,crop:null,candidates:[],card:null,count:1,estimate:null,checked:false};if(found){const crop=warp(found.quad);row.crop=crop.toDataURL("image/jpeg",.82);const ranked=rank(crop);row.candidates=ranked.length>=2&&ranked[0].d<.38&&ranked[1].d-ranked[0].d>.025?ranked.slice(0,3):[];if(row.candidates.length){const v=row.candidates[0];row.estimate=estimateCount(crop,v.top,v.bottom);row.count=row.estimate;}}return row;}
+function redraw(){if(!loaded)return;ctx.drawImage(src,0,0);ctx.lineWidth=Math.max(2,canvas.width*.0025);ctx.font="bold "+Math.max(13,canvas.width*.015)+"px sans-serif";for(const r of regions){if(!r.quad)continue;const q=r.quad;ctx.beginPath();q.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.strokeStyle=r.id===selected?"#ffde3f":r.checked?"#2dd77b":"#f9419c";ctx.stroke();const [x,y]=q[0];ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(x,y,34,23);ctx.fillStyle="#171923";ctx.fillText(String(r.id),x+5,y+17);}if(drag){ctx.strokeStyle="#fff";ctx.strokeRect(drag.x,drag.y,drag.x2-drag.x,drag.y2-drag.y);}}
+function runDetection(){if(!loaded)return;if(regions.some(r=>r.card||r.checked)&&!confirm("確認した結果を消去して再検出しますか？"))return;const img=sc.getImageData(0,0,src.width,src.height);serial=0;regions=detectMulti(img.data,src.width,src.height,Number($("threshold").value)).map(newRow);selected=null;$("detect-status").textContent=regions.length+"か所の候補領域を検出しました。";render();}
+function searchCards(query){const q=query.normalize("NFKC").toLowerCase().trim();if(!q)return [];return catalog.filter(c=>[c.name,c.card_number,c.rarity].some(v=>String(v??"").normalize("NFKC").toLowerCase().includes(q))).slice(0,18);}
+function choose(row,id){const c=byId.get(id);if(!c)return;row.card=c;row.count=clamp(row.count,1,c.card_type==="エネルギー"?12:4);row.checked=false;render();scrollRow(row.id);}
+function displayCard(c){return c.name+" / "+c.rarity+(c.cost!=null?" / コスト "+c.cost:c.score!=null?" / スコア "+c.score:"");}
+function render(){
+ const wrapper=$("rows");wrapper.replaceChildren();
+ regions.forEach(r=>{const item=h("article",undefined,"row");item.id="row-"+r.id;
+ if(r.id===selected)item.classList.add("selected-row");
+ const thumb=h("img");thumb.className="preview";thumb.alt="写真の領域 "+r.id;if(r.crop)thumb.src=r.crop;else if(r.card?.image_url)thumb.src=IMAGE+r.card.image_url;else thumb.hidden=true;
+ const body=h("div"),top=h("div",undefined,"rowtop");
+ top.append(h("strong",r.box?"領域 "+r.id:"手動追加 "+r.id),h("span",r.checked?"確認済み":"要確認",r.checked?"confirmed":"tag"),button("削除",()=>{regions=regions.filter(x=>x!==r);render();},"small"));
+ body.append(top);
+ if(r.card){const name=h("div",displayCard(r.card),"selected");name.append(h("span",r.card.card_number,"sub"));body.append(name);}
+ if(r.box&&!r.candidates.length&&!r.card)body.append(h("p","画像からは特定できませんでした。検索で選択してください。","note"));if(r.candidates.length&&!r.card){const suggestions=h("div",undefined,"results");const label=h("p","画像照合候補（対象15枚）","note");body.append(label,suggestions);for(const candidate of r.candidates){const c=byId.get(candidate.id);if(c){const el=button(displayCard(c),()=>choose(r,c.card_number),"choice");el.append(h("span",c.card_number,"sub"));suggestions.append(el);}}if(!suggestions.childElementCount)suggestions.append(h("span","カードデータ取得後に表示します。","note"));}
+ const search=h("input");search.type="search";search.placeholder=r.card?"別のカードを検索":"カード名・番号で検索";search.setAttribute("aria-label","領域 "+r.id+" のカード検索");
+ const results=h("div",undefined,"results");function updateSearch(){results.replaceChildren();for(const c of searchCards(search.value)){const btn=button(displayCard(c),()=>choose(r,c.card_number),"choice");btn.append(h("span",c.card_number,"sub"));results.append(btn);}if(search.value&&!results.childElementCount)results.append(h("p","該当カードがありません。","note"));}
+ search.oninput=updateSearch;body.append(search,results);
+ const q=h("div",undefined,"quantity"),max=r.card?.card_type==="エネルギー"?12:4;
+ const change=n=>{r.count=clamp(r.count+n,1,max);r.checked=false;render();scrollRow(r.id);};
+ q.append(button("−",()=>change(-1)),h("span",r.count+"枚","qty"),button("＋",()=>change(1)));if(r.estimate!=null)q.append(h("span","推定 "+r.estimate+"枚","sub"));else q.append(h("span","枚数未判定","sub"));
+ const confirmBtn=button(r.checked?"確認解除":"カードと枚数を確認",()=>{if(!r.card)return;r.checked=!r.checked;render();scrollRow(r.id);},r.checked?"active":r.card?"primary":"");confirmBtn.disabled=!r.card;
+ body.append(q,confirmBtn);item.append(thumb,body);wrapper.append(item);});
+ $("progress").textContent=regions.length+"領域・登録済み "+regions.filter(r=>r.card).length+"／確認済み "+regions.filter(r=>r.checked).length;
+ redraw();updateExport();
+}
+function scrollRow(id){selected=id;redraw();document.querySelectorAll(".row").forEach(n=>n.classList.toggle("selected-row",n.id==="row-"+id));const e=$("row-"+id);if(e){const b=e.getBoundingClientRect();if(b.top<0||b.bottom>innerHeight-100)e.scrollIntoView({block:"center",behavior:"smooth"});}}
+function buildPayload(){const grouped=new Map(),counts={"メンバー":0,"ライブ":0,"エネルギー":0},byBase=new Map();for(const r of regions){if(!r.checked||!r.card||!Object.hasOwn(types,r.card.card_type))continue;const c=r.card;grouped.set(c.card_number,(grouped.get(c.card_number)||0)+r.count);counts[c.card_type]+=r.count;if(c.card_type!=="エネルギー")byBase.set(base(c.card_number),(byBase.get(base(c.card_number))||0)+r.count);}return {grouped,counts,byBase};}
+function updateExport(){const {grouped,counts,byBase}=buildPayload(),total=Object.values(counts).reduce((a,b)=>a+b,0),pending=regions.filter(r=>!r.checked).length;
+ $("counts").replaceChildren(...Object.keys(types).map(k=>h("span",k+" "+counts[k]+"/"+types[k],counts[k]>types[k]?"over":"")));
+ const errors=[];if(Object.keys(types).some(k=>counts[k]>types[k]))errors.push("種類別の上限を超えています。");if([...byBase.values()].some(v=>v>4))errors.push("同じカードが合計4枚を超えています。");if(pending)errors.push("未確認 "+pending+"領域は含まれません。");
+ if(total&&!Object.keys(types).every(k=>counts[k]===types[k]))errors.push("未完成のデッキです。");
+ $("validation").textContent=errors.join(" ");const link=$("open");link.removeAttribute("href");link.setAttribute("aria-disabled","true");
+ if(!total||!$("name").value.trim()||Object.keys(types).some(k=>counts[k]>types[k])||[...byBase.values()].some(v=>v>4))return;
+ const data={v:1,n:$("name").value.trim(),c:[...grouped]},bytes=new TextEncoder().encode(JSON.stringify(data));let raw="";for(const v of bytes)raw+=String.fromCharCode(v);link.href=PUBLIC+"#lvdeck="+btoa(raw).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");link.setAttribute("aria-disabled","false");
+}
+async function loadCatalog(){const ticket=++catalogSerial;$("catalog-status").textContent="取得中…";try{const all=[];for(let offset=0;offset<15000;offset+=1000){const response=await fetch(DB+"/rest/v1/cards?select=card_number,name,card_type,cost,score,rarity,image_url&order=id.asc&limit=1000&offset="+offset,{headers:{apikey:KEY,Authorization:"Bearer "+KEY}});if(!response.ok)throw Error("HTTP "+response.status);const rows=await response.json();if(!Array.isArray(rows))throw Error("不正なレスポンス");all.push(...rows);if(rows.length<1000)break;}if(ticket!==catalogSerial)return;catalog=all;byId=new Map(all.map(c=>[c.card_number,c]));$("catalog-status").textContent=catalog.length+"件のカードデータを読み込みました。";render();}catch(e){if(ticket!==catalogSerial)return;$("catalog-status").textContent="取得に失敗しました。再取得してください。";}}
+$("file").onchange=async()=>{const file=$("file").files[0];if(!file)return;if(regions.some(r=>r.card||r.checked)&&!confirm("現在の確認結果を消去して写真を入れ替えますか？"))return;
+ const ticket=++loadSerial,url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(ticket!==loadSerial)return;regions=[];const scale=Math.min(1,1200/Math.max(img.width,img.height));src.width=canvas.width=Math.max(1,Math.round(img.width*scale));src.height=canvas.height=Math.max(1,Math.round(img.height*scale));sc.drawImage(img,0,0,src.width,src.height);loaded=true;$("photo").classList.remove("empty");$("detect").disabled=$("add-region").disabled=false;runDetection();}catch(e){if(ticket===loadSerial)$("detect-status").textContent="画像を読み込めませんでした。JPEG・PNGを選択してください。";}finally{URL.revokeObjectURL(url);}};
+$("detect").onclick=runDetection;
+$("add-region").onclick=()=>{adding=!adding;$("photo").classList.toggle("add",adding);$("add-region").classList.toggle("active",adding);$("photo-help").textContent=adding?"写真上でカードの範囲をドラッグしてください。":"番号をタップすると該当カードに移動します。";};
+function coords(e){const b=canvas.getBoundingClientRect();return{x:clamp((e.clientX-b.left)*canvas.width/b.width,0,canvas.width-1),y:clamp((e.clientY-b.top)*canvas.height/b.height,0,canvas.height-1)};}
+canvas.onpointerdown=e=>{if(!loaded)return;const p=coords(e);if(adding){canvas.setPointerCapture(e.pointerId);drag={...p,x2:p.x,y2:p.y};redraw();}else{const r=regions.filter(r=>r.box&&p.x>=r.box.x&&p.x<r.box.x+r.box.w&&p.y>=r.box.y&&p.y<r.box.y+r.box.h).sort((a,b)=>a.box.w*a.box.h-b.box.w*b.box.h)[0];if(r)scrollRow(r.id);}};
+canvas.onpointermove=e=>{if(!drag)return;const p=coords(e);drag.x2=p.x;drag.y2=p.y;redraw();};
+canvas.onpointerup=e=>{if(!drag)return;const p=coords(e);drag.x2=p.x;drag.y2=p.y;const b={x:Math.min(drag.x,drag.x2),y:Math.min(drag.y,drag.y2),w:Math.abs(drag.x2-drag.x),h:Math.abs(drag.y2-drag.y)};drag=null;if(b.w>=20&&b.h>=20){const r=newRow({box:b,quad:boxQuad(b)});regions.push(r);selected=r.id;adding=false;$("photo").classList.remove("add");$("add-region").classList.remove("active");render();scrollRow(r.id);}else redraw();};canvas.onpointercancel=()=>{drag=null;redraw();};
+$("add-manual").onclick=()=>{const r=newRow();regions.push(r);render();scrollRow(r.id);};$("reload").onclick=loadCatalog;$("name").oninput=updateExport;
+$("open").onclick=e=>{if($("open").getAttribute("aria-disabled")==="true"){e.preventDefault();return;}if(regions.some(r=>!r.checked)&&!confirm("未確認領域を除外して開きますか？"))e.preventDefault();};
+function initIndex(raw){fingerprintIndex=raw.map(([id,hex])=>[id,Uint8Array.from(hex.match(/../g).map(h=>parseInt(h,16)))]);}
+initIndex([["PL!-pb2-027-N","39ff7dca71b53776f7ee54ddf31a1db7676ee42c433ca34ee72eec0aa2460a9bb936ea4288b0126c9b81328076ca049c6ea082a9827fc16d936e4ca9b912798176ee440ab1b90219023a9915ec0ce8118022bbb9154eee41e554e4e4fd5fee55cede44f44cd7abc5464c802a34cc60"],["PL!-bp5-018-N","b9e5f53b1abb911446cefb14e19b99bb14aee1b11328b1d9bb1be112a137ddd089b1c11228065dd2088a1b0207f91c822288d9700e21c882225dc0500f758a00aa85ddc811e6666cc6ccc4a080cee2c4ce44cc0289eee54c1971fd506c8eebb515938a91126691fb1d2c3cc4d02260"],["PL!-bp5-011-N","db92775ecaccd9933dfdd767c68c4c8913a88822e11a918891888800a436cd9089988d208c6483dd0888888288c20dfc208dd9cc6ec20d99a278825c6e6000882822d888aaa11155cfea22dccb3044c088e2208e19eee54c4cc466dcc5ceeb95158082c44ccc91fb193c6cccc79800"],["PL!-PR-017-PR","37eb820139854447476eac111ab934447720fb01311e1a0754488ab15a09bb813117c88a90938991328954288a1174cd32688d54cc8802082206cdcce4cd9d7d8a2928cc280018d77827d4ce438b11cd777c6e5de4c9918dd276ec46ee7c951cd4eaeec46ea04c18dd04eb3544ef10"],["PL!N-bp5-022-N","388aaaac01b1b4533688aa9e4139ba04430808aae4439bf644c0d8d8eb145cee614845d8caa01ffb9110830aa08881ab2b111944e2c804c22e98005c44be20082e208888a01a64c80a808c87db1ce244c4cc4dc829eccec55cf5c4ccc6ceebb19391b308000491f91d393921c08800"],["PL!N-bp5-010-AR","7d7dbf11110222d935d33fe1011061d26d533fe40319340082743aae443cdf4c5d93238aa14c7ee451d4967cea915fff11dc6c66eeaa11fbb10846c10a6888822208c40060a27ddf3777dc02862a29d6dd7d6fc42836d6c6cdc6dc6666c3782ca08020822244b3e82c280c09813340"],["PL!N-PR-012-RM","9cfff54ae113107c8deefe44f10a22d1fd9ffaa00a02228eccd8baa804609388bcccc86f8007753dde4ccc967d55577d2ce4dd99eab91022ccecdd47cb322000aacddd007c3227455ccdd548e7d2275dd74c8827dc1777dddc67db1199b8e3dd8a039bb9118ce6c828373b9ec4c880"],["PL!N-pb1-010-R","fccd77ed5bbd410d996ddbf5111ab44df3ddddff4028bbc44cdcdd5ff442cefe008e89d7fa04c6ff000ccd880fab344ea119d5d4f9333b15fb119f7b9f1333db33919cf08933225ddf7c2dc57c8222880ea282cccccc8232df5b2bcc80056666ff75d8fd8a004666ee0015fdc0b770"],["PL!N-bp4-010-SEC","c64caeecb1e8111d28e64eeb11b351157dde69e1b11bb111577ce6c9111b9b344862ee649011ceb6448226e31c4ccceea4402d4113a0444cee115cc631db3114ee01108233dec2eea0111262331deecfff047467323dcaecea0144772680ceafddcd55156668cceaaaab80002026d0"],["PL!N-bp4-022-N","77dd7df1a1aa0445df5d77ff1319bb4082f3138ac46ccbb44807764cec4c3fee44cd3675dab156eaa00dde3300bb9112a10080b7755eeff08d30888d7764e86c29f30c88ce46228222d7364c8ce462c825dd37544c8e422c89ddd27c045dc6620c8844e7f817d02275dcc00a27d820"],["PL!-bp5-002-AR","d2cdb7b22c9176d9244dbd778a2cd3117f233dc77c488464d2733bcd7fb1a9042193338db3631c99220c937dd99367ddd27808ffcfc8066cc667088f2fe88066cc6665882a4028806c93667d8980228c906896666de8066cccc7cd3666d6c0268c99b199332422c83c1d1e38c38310"],["PL!-pb2-002-R","f0359767482efb33f3136c6666caaef3ff7d96c626318ce22af60c3b2f621a9368aa3c6e422626ce664c8922646247ddc6376c81c456a06fe93b91fcf82133b8a227599b788a576fde4c26cda00aa13fec826d166c0e2b34ec04e74df67933380801bb328a32dd3bf199339128a220"],["PL!-pb1-011-R","77eff112086c2c9dcb5f731628822d7d9fb1331c652c6882df9b911de47fc28ccea9391de216f13a99aa1389c2211437d9228828982182467cc22e8288a228a05ee66ae428e8220ab4ea44ee12920220baa1b31e21282df3dfa9182264d7d77708aa912ae65d3933746eee66eb1190"],["PL!-pb1-011-P\uff0b","0dc25d228e656c8abcc12657cab1375daa391924d5e99f7c56e3ccc8257cccfb9202ce94cb07c7d222018c6806e020de226cccc6cc6a28c662b6cc9d6cc36ecc269bb51993cc32ab131cee55c939931eec01cec44ccc812bbbb12eec4df4c882afb312ee911a11982ee7dd7f519270"],["PL!-bp5-002-R","ffb0077d08a67fbd3f7f507756c886ff90aac0d76f31ac0ef55ff4ce55631eb9ff3fff1f311767cdfbbba009f30405d7ff3315aecb08000eff6646aff8c0e239e6a0444af9901f66db37a244ff0c49f66cd13ba044fa008b3266ea4e20445888919322a8eaa444d03d1f3f07d7bb10"]]);
+loadCatalog();render();
+</script></body></html>
