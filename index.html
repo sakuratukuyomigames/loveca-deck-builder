@@ -692,14 +692,6 @@
     </select>
   </div>
   <div class="lv-filter-extra">
-    <label for="lv-rarity-filter">レアリティ</label>
-    <select id="lv-rarity-filter">
-      <option value="">すべて</option>
-      <option value="lowest">最低レアリティのみ</option>
-      <option value="higher">高レアリティのみ</option>
-    </select>
-  </div>
-  <div class="lv-filter-extra">
     <label for="lv-pr-month-filter">PRカードの配布開始月</label>
     <select id="lv-pr-month-filter">
       <option value="">指定なし</option>
@@ -714,6 +706,14 @@
     </select>
   </div>
   </section>
+  <div class="lv-filter-extra">
+    <label for="lv-rarity-filter">レアリティ</label>
+    <select id="lv-rarity-filter">
+      <option value="">すべて</option>
+      <option value="lowest">最低レアリティのみ</option>
+      <option value="higher">高レアリティのみ</option>
+    </select>
+  </div>
   <div class="lv-filter-sort">
     <div class="lv-sort-row">
       <div>
@@ -2602,7 +2602,7 @@ function lvUpdateFilterGroupCounts() {
   const counts = {
     numbers: LV_NUMERIC_SEARCH_FIELDS.filter(field => lvNumericSearchActive(lvReadNumericSearch(field.id))).length,
     hearts: lvReadSearchHeartFilters().length + Number(value("blade-heart-filter")) + Number(value("lv-effect-category-filter")),
-    collection: ["lv-expansion-filter","lv-rarity-filter","lv-pr-month-filter","lv-point-filter"].filter(value).length
+    collection: ["lv-expansion-filter","lv-pr-month-filter","lv-point-filter"].filter(value).length
   };
   for (const button of document.querySelectorAll(".lv-filter-group-button")) {
     const count = counts[button.dataset.filterGroup] || 0;
