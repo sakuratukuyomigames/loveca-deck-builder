@@ -516,8 +516,8 @@
     <button type="button" class="lv-filter-group-button" data-filter-group="collection" aria-expanded="false" aria-controls="lv-filter-panel-collection"><span>収録・規制</span><span class="lv-filter-count" hidden></span></button>
   </div>
   <section id="lv-filter-panel-numbers" class="lv-filter-panel" aria-label="コスト・数値" hidden>
-  <div class="lv-filter-grid lv-filter-number-grid">
-    <div class="lv-filter-field">
+  <div class="lv-filter-number-grid">
+    <div class="lv-filter-field lv-number-filter-row">
       <label for="cost-filter">コスト</label>
       <select id="cost-filter">
         <option value="">すべて</option>
@@ -544,17 +544,17 @@
         <option value="20">20コスト</option>
         <option value="21">21コスト</option>
       </select>
-      <select id="cost-filter-operator" class="lv-number-comparison" aria-label="コストの比較条件">
+      <select id="cost-filter-operator" aria-label="コストの比較条件">
         <option value="eq">ちょうど</option>
         <option value="ge">以上</option>
         <option value="le">以下</option>
         <option value="range">範囲</option>
       </select>
-      <select id="cost-filter-upper" class="lv-number-comparison" aria-label="コストの上限" hidden>
+      <select id="cost-filter-upper" aria-label="コストの上限" hidden>
         <option value="">上限なし</option>
       </select>
     </div>
-    <div class="lv-filter-field">
+    <div class="lv-filter-field lv-number-filter-row">
       <label for="blade-filter">ブレード数</label>
       <select id="blade-filter">
         <option value="">すべて</option>
@@ -570,35 +570,33 @@
         <option value="9">9本</option>
         <option value="10">10本</option>
       </select>
-      <select id="blade-filter-operator" class="lv-number-comparison" aria-label="ブレード数の比較条件">
+      <select id="blade-filter-operator" aria-label="ブレード数の比較条件">
         <option value="eq">ちょうど</option>
         <option value="ge">以上</option>
         <option value="le">以下</option>
         <option value="range">範囲</option>
       </select>
-      <select id="blade-filter-upper" class="lv-number-comparison" aria-label="ブレード数の上限" hidden>
+      <select id="blade-filter-upper" aria-label="ブレード数の上限" hidden>
         <option value="">上限なし</option>
       </select>
     </div>
-    <div class="lv-filter-field">
+    <div class="lv-filter-field lv-number-filter-row">
       <label for="live-score-filter">ライブスコア</label>
       <select id="live-score-filter" aria-label="ライブスコア">
           <option value="">すべて</option>
         </select>
-      <select id="live-score-filter-operator" class="lv-number-comparison" aria-label="ライブスコアの比較条件">
+      <select id="live-score-filter-operator" aria-label="ライブスコアの比較条件">
         <option value="eq">ちょうど</option>
         <option value="ge">以上</option>
         <option value="le">以下</option>
         <option value="range">範囲</option>
       </select>
-      <select id="live-score-filter-upper" class="lv-number-comparison" aria-label="ライブスコアの上限" hidden>
+      <select id="live-score-filter-upper" aria-label="ライブスコアの上限" hidden>
         <option value="">上限なし</option>
       </select>
     </div>
-  </div>
-  <div class="lv-filter-field lv-stat-field">
-    <label for="lv-stats-filter">スタッツ（ブレード＋所持ハート）</label>
-    <div class="lv-stats-filter-row">
+    <div class="lv-filter-field lv-number-filter-row">
+      <label for="lv-stats-filter" aria-label="スタッツ（ブレード＋所持ハート）">スタッツ<span class="lv-number-label-note">（ブレード＋所持ハート）</span></label>
       <select id="lv-stats-filter"><option value="">すべて</option></select>
       <select id="lv-stats-filter-operator" aria-label="スタッツの比較条件">
         <option value="eq">ちょうど</option><option value="ge">以上</option><option value="le">以下</option><option value="range">範囲</option>
@@ -783,10 +781,6 @@
     font-size: 16px;
   }
   .lv-card-filters select[hidden] { display: none !important; }
-  .lv-card-filters .lv-number-comparison {
-    margin-top: 5px;
-    min-height: 36px;
-  }
   .lv-filter-heart-group {
     border-top: 1px solid #e4e6eb;
     padding-top: 10px;
@@ -845,8 +839,22 @@
   .lv-filter-count[hidden], .lv-filter-panel[hidden] { display:none !important; }
   .lv-filter-panel { display:grid; gap:10px; min-width:0; padding:10px; border:1px solid #ebdce5; border-radius:9px; background:#fffafd; }
   .lv-filter-panel > :first-child { border-top:0; padding-top:0; }
-  .lv-filter-panel .lv-filter-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  .lv-stat-field { border-top:1px solid #e4e6eb; padding-top:10px; }
+  .lv-filter-number-grid { display:grid; gap:0; min-width:0; }
+  .lv-number-filter-row {
+    display:grid; grid-template-columns:minmax(82px,27%) minmax(0,1fr) minmax(96px,30%);
+    align-items:center; gap:6px; padding:8px 0; border-top:1px solid #e4e6eb;
+  }
+  .lv-number-filter-row:first-child { border-top:0; padding-top:0; }
+  .lv-number-filter-row:last-child { padding-bottom:0; }
+  .lv-number-filter-row > label { margin:0; overflow-wrap:anywhere; }
+  .lv-number-label-note { display:block; font-size:10px; font-weight:500; line-height:1.3; color:#636977; }
+  .lv-number-filter-row > select { min-height:42px; }
+  .lv-number-filter-row > select[id$="-upper"] { grid-column:2/-1; }
+  @media (max-width:360px) {
+    .lv-number-filter-row { grid-template-columns:minmax(0,1fr) minmax(96px,38%); }
+    .lv-number-filter-row > label, .lv-number-filter-row > select[id$="-upper"] { grid-column:1/-1; }
+    .lv-number-label-note { display:inline; margin-left:3px; }
+  }
   .lv-filter-sort { min-width:0; border-top:1px solid #e4e6eb; padding-top:9px; }
   .lv-search-result-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 0 10px; }
   .lv-search-result-toolbar #status { margin:0; min-width:0; font-size:14px; line-height:1.4; }
@@ -855,7 +863,6 @@
   @media(max-width:360px) {
     .lv-filter-group-button { font-size:11px; gap:2px; padding:5px 2px; }
     .lv-filter-count { min-width:13px; padding:2px; font-size:10px; }
-    .lv-filter-panel .lv-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   }
   #lv-sort-note { font-size: 11px; color: #666; margin: 6px 0 0; }
   #lv-deck-completion { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #a16207; overflow-wrap: anywhere; }
@@ -1039,10 +1046,6 @@
     pointer-events: none;
   }
   .lv-search-quantity[hidden] { display: none !important; }
-  .lv-stats-filter-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(90px,34%); gap:8px; }
-  .lv-stats-filter-row select { min-width:0; }
-  #lv-stats-filter-upper { grid-column:1/-1; }
-  #lv-stats-filter-upper[hidden] { display:none !important; }
   .lv-search-quick-controls { display:none; }
   #cards[data-quantity-mode="quick"] .lv-search-quantity { display:none; }
   #cards[data-quantity-mode="quick"] .lv-search-blade-info { display:none; }
