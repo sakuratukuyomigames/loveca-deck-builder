@@ -518,6 +518,25 @@
     </div>
   </div>
   <div class="lv-filter-extra">
+    <label for="lv-stats-filter">スタッツ（ブレード＋所持ハート）</label>
+    <div class="lv-stats-filter-row">
+      <select id="lv-stats-filter"><option value="">すべて</option></select>
+      <select id="lv-stats-filter-operator" aria-label="スタッツの比較条件">
+        <option value="eq">ちょうど</option><option value="ge">以上</option><option value="le">以下</option><option value="range">範囲</option>
+      </select>
+      <select id="lv-stats-filter-upper" aria-label="スタッツの上限" hidden><option value="">上限なし</option></select>
+    </div>
+  </div>
+  <div class="lv-filter-extra">
+    <label for="lv-effect-category-filter">効果分類（自動判定）</label>
+    <select id="lv-effect-category-filter">
+      <option value="">すべて</option>
+      <option value="blade_add">ブレード追加</option>
+      <option value="heart_add">ハート追加</option>
+      <option value="both">ブレード・ハート追加（両方）</option>
+    </select>
+  </div>
+  <div class="lv-filter-extra">
     <label for="lv-expansion-filter">収録弾</label>
     <select id="lv-expansion-filter">
       <option value="">すべての収録弾</option>
@@ -622,6 +641,7 @@
           <option value="cost">コスト</option>
           <option value="blade">ブレード数</option>
           <option value="heart">所持ハート合計</option>
+          <option value="stats">スタッツ</option>
           <option value="score">ライブスコア</option>
         </select>
       </div>
@@ -911,6 +931,22 @@
     pointer-events: none;
   }
   .lv-search-quantity[hidden] { display: none !important; }
+  .lv-stats-filter-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(90px,34%); gap:8px; }
+  .lv-stats-filter-row select { min-width:0; }
+  #lv-stats-filter-upper { grid-column:1/-1; }
+  #lv-stats-filter-upper[hidden] { display:none !important; }
+  .lv-search-preferences { margin:10px 0; border:1px solid #d6d9e0; border-radius:10px; background:#fff; }
+  .lv-search-preferences summary { padding:11px 12px; min-height:44px; box-sizing:border-box; cursor:pointer; color:#4b5563; font-size:14px; font-weight:600; }
+  .lv-search-preferences div { padding:0 12px 12px; }
+  .lv-search-preferences label { display:block; margin:0 0 5px; font-size:13px; font-weight:600; color:#374151; }
+  .lv-search-preferences select { width:100%; min-height:44px; box-sizing:border-box; border:1px solid #d6d9e0; border-radius:8px; background:#f6f7f9; color:#222; font-size:14px; padding:8px; }
+  .lv-search-quick-controls { display:none; }
+  #cards[data-quantity-mode="quick"] .lv-search-quantity { display:none; }
+  #cards[data-quantity-mode="quick"] .lv-search-blade-info { display:none; }
+  #cards[data-quantity-mode="quick"] .lv-search-quick-controls { display:grid; grid-template-columns:minmax(0,1fr) minmax(24px,auto) minmax(0,1fr); align-items:center; gap:4px; margin-top:8px; }
+  .lv-search-quick-controls button { min-width:0; min-height:44px; padding:0; font-size:23px; font-weight:600; border:1px solid #e3b3ce; border-radius:8px; color:#b52972; background:#fbedf5; cursor:pointer; touch-action:manipulation; }
+  .lv-search-quick-controls button:disabled { color:#92929a; border-color:#dedee1; background:#f2f2f4; cursor:default; }
+  .lv-search-quick-controls .lv-quick-count { text-align:center; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
   .lv-card-icon-details { white-space: pre-wrap; line-height: 1.45; }
   .lv-search-fields { display: grid; gap: 8px; }
   .lv-effect-preview {
@@ -1004,6 +1040,16 @@
       <input id="search" type="search" aria-label="カード名・カード番号" placeholder="カード名・カード番号で検索">
       <input id="lv-effect-search" type="search" aria-label="効果テキスト検索" placeholder="効果テキスト（例：控え室 手札）">
     </div>
+    <details class="lv-search-preferences">
+      <summary>検索結果の表示設定</summary>
+      <div>
+        <label for="lv-search-quantity-mode">枚数変更方法</label>
+        <select id="lv-search-quantity-mode">
+          <option value="detail">詳細画面で変更（従来）</option>
+          <option value="quick">検索結果から直接変更（＋／−）</option>
+        </select>
+      </div>
+    </details>
     <div id="status">カードデータの接続設定待ち</div>
     <div id="cards"></div>
     <button id="lv-more-cards" type="button" hidden>さらに表示</button>
@@ -1158,40 +1204,40 @@ function loadDeck() {
   }
 }
 
+function lvDeckBaseNumber(number) {
+  return String(number || "").replace(/-[^-]+$/, "");
+}
+
+function lvDeckQuantityCounts(cards = deck) {
+  const exact = new Map(), base = new Map();
+  let energy = 0;
+  for (const card of Array.isArray(cards) ? cards : []) {
+    const number = card?.card_number;
+    if (number) {
+      exact.set(number, (exact.get(number) || 0) + 1);
+      const key = lvDeckBaseNumber(number);
+      base.set(key, (base.get(key) || 0) + 1);
+    }
+    if (card?.card_type === "エネルギー") energy++;
+  }
+  return {exact, base, energy};
+}
+function lvDeckAddReason(card, counts = lvDeckQuantityCounts()) {
+  // メインデッキの調整用候補は従来通り枚数超過を許可する。
+  if (card.card_type === "エネルギー") return counts.energy >= 12 ? "エネルギーは12枚までです" : "";
+  return (counts.base.get(lvDeckBaseNumber(card.card_number)) || 0) >= 4 ? "同じカードは4枚までです" : "";
+}
 function addToDeck(card) {
-  const type = card.card_type;
-
-  const limits = {
-    "メンバー": 48,
-    "ライブ": 12,
-    "エネルギー": 12
-  };
-
-  const typeCount = deck.filter(
-    c => c.card_type === type
-  ).length;
-
-  // メインデッキは調整用の候補を含めて枚数超過を許可する。
-  // エネルギーと同一カードの上限は従来通り。
-  if (type === "エネルギー" && typeCount >= limits[type]) {
-    alert(type + "は" + limits[type] + "枚までです");
-    return;
-  }
-
-  const baseNumber = number =>
-  String(number || "").replace(/-[^-]+$/, "");
-
-const count = deck.filter(
-  c => baseNumber(c.card_number) ===
-       baseNumber(card.card_number)
-).length;
-
-  if (type !== "エネルギー" && count >= 4) {
-    alert("同じカードは4枚までです");
-    return;
-  }
-
+  const reason = lvDeckAddReason(card);
+  if (reason) { alert(reason); return; }
   deck.push(card);
+  saveDeck();
+  renderDeck();
+}
+function lvRemoveSearchCard(card) {
+  const index = deck.findIndex(c => c.card_number === card.card_number);
+  if (index < 0) return;
+  deck.splice(index, 1);
   saveDeck();
   renderDeck();
 }
@@ -1261,7 +1307,8 @@ function lvRefreshCurrentDeck() {
 const LV_NUMERIC_SEARCH_FIELDS = [
   {id:"cost-filter", key:"cost", kind:"メンバー", unit:"コスト", minimumMax:21},
   {id:"blade-filter", key:"blade", kind:"メンバー", unit:"本", minimumMax:10},
-  {id:"live-score-filter", key:"score", kind:"ライブ", unit:"点", minimumMax:10}
+  {id:"live-score-filter", key:"score", kind:"ライブ", unit:"点", minimumMax:10},
+  {id:"lv-stats-filter", key:"lv_stats", kind:"メンバー", unit:"", minimumMax:12}
 ];
 
 function lvRefreshNumericFilters() {
@@ -1382,6 +1429,38 @@ function lvReadMemberHearts(card) {
     counts[key] += count;
   }
   return counts;
+}
+
+// 旧データに対応するため、未保存の場合だけ読み込み時に算出する。
+const LV_STAT_GAIN = String.raw`(?:(?:を|が)(?:(?:[0-9]+|[一二三四五六七八九十]+|X|その数|同じ数)(?:つ|個|本)?(?:ずつ|まで)?)?(?:得る|得て|獲得する|追加する|追加される|増やす|増える|増加する|加える)|(?:を|が)?\+[0-9]+)`;
+const LV_BLADE_GAIN = new RegExp(String.raw`(?:\[(?:blade|ブレード)\]|ブレード(?:数|本数)?)` + LV_STAT_GAIN, "i");
+const LV_HEART_GAIN = new RegExp(String.raw`(?:\[(?:heart_?0[1-6]|[桃赤黄緑青紫橙無]ハート|ALLハート)\]|ハート(?:数|の数)?)` + LV_STAT_GAIN, "i");
+function lvStatEffectCategories(card) {
+  const text = lvEffectText(card).normalize("NFKC").replace(/\s+/g, "").replace(/(?:ブレードハート|必要(?:な)?ハート)/g, "#");
+  return [LV_BLADE_GAIN.test(text) ? "blade_add" : null, LV_HEART_GAIN.test(text) ? "heart_add" : null].filter(Boolean);
+}
+function lvPrepareSearchStats(card) {
+  card.lv_stats = null;
+  card.lv_effect_categories = [];
+  if (card.card_type !== "メンバー") return card;
+  const stored = card.hearts?.search_stats;
+  if (stored?.version === 1) {
+    card.lv_stats = lvAnalysisNumber(stored.total);
+    card.lv_effect_categories = Array.isArray(stored.effect_categories)
+      ? stored.effect_categories.filter(tag => ["blade_add","heart_add"].includes(tag)) : lvStatEffectCategories(card);
+  } else {
+    const blade = lvAnalysisNumber(card.blade);
+    const hearts = lvReadMemberHearts(card);
+    if (blade !== null && hearts) card.lv_stats = blade + Object.values(hearts).reduce((sum,n)=>sum+n,0);
+    card.lv_effect_categories = lvStatEffectCategories(card);
+  }
+  return card;
+}
+function lvMatchesStatEffect(card, selected) {
+  if (!selected) return true;
+  if (card.card_type !== "メンバー") return false;
+  const tags = card.lv_effect_categories || [];
+  return selected === "both" ? tags.includes("blade_add") && tags.includes("heart_add") : tags.includes(selected);
 }
 
 function lvAnalyzeDeck(cards) {
@@ -2208,6 +2287,7 @@ function lvSortSearchResults(cards) {
         const hearts = card.card_type === "メンバー" ? lvReadMemberHearts(card) : null;
         return hearts ? Object.values(hearts).reduce((sum,n)=>sum+n,0) : null;
       }
+      case "stats": return card.card_type === "メンバー" ? lvAnalysisNumber(card.lv_stats) : null;
       case "score": return card.card_type === "ライブ" ? lvAnalysisNumber(card.score) : null;
       default: return null;
     }
@@ -2288,7 +2368,7 @@ function lvMatchesSearchHearts(card, filters) {
 
 function lvResetSearch() {
   for (const id of ["kind-filter","series-filter","unit-filter","cost-filter","blade-filter",
-    "live-score-filter","blade-heart-filter","lv-expansion-filter","lv-rarity-filter","lv-pr-month-filter","lv-point-filter","search","lv-effect-search"]) {
+    "live-score-filter","lv-stats-filter","lv-effect-category-filter","blade-heart-filter","lv-expansion-filter","lv-rarity-filter","lv-pr-month-filter","lv-point-filter","search","lv-effect-search"]) {
     document.getElementById(id).value = "";
   }
   lvResetHeartFilters();
@@ -2417,6 +2497,8 @@ const selectedBlade = lvReadNumericSearch("blade-filter");
  const selectedHearts = lvReadSearchHeartFilters();
 const selectedSeries = document.getElementById("series-filter").value;
 const selectedScore = lvReadNumericSearch("live-score-filter");
+const selectedStats = lvReadNumericSearch("lv-stats-filter");
+const selectedStatEffect = document.getElementById("lv-effect-category-filter").value;
 const selectedBladeHeart = document.getElementById("blade-heart-filter").value;
 const selectedBladeHeartCount = 1;
 const selectedExpansion = document.getElementById("lv-expansion-filter").value;
@@ -2459,7 +2541,9 @@ const matchesScore = !lvNumericSearchActive(selectedScore) ||
 const matchesBladeHeart = lvMatchesBladeHeart(card, selectedBladeHeart, selectedBladeHeartCount);
 
 return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHeart &&
-  matchesScore && matchesBladeHeart && lvMatchesEffect(card, effectTerms);
+  matchesScore && matchesBladeHeart && (!lvNumericSearchActive(selectedStats) ||
+    (card.card_type === "メンバー" && lvMatchesNumericSearch(card.lv_stats, selectedStats))) &&
+  lvMatchesStatEffect(card, selectedStatEffect) && lvMatchesEffect(card, effectTerms);
 
 });
 
@@ -2471,16 +2555,6 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
       lvAppendCards(0);
     }
 
-    // Count each printed card number separately, including alternate rarities.
-    function lvSearchDeckCounts() {
-      const counts = new Map();
-      for (const card of Array.isArray(deck) ? deck : []) {
-        const number = card?.card_number;
-        if (number) counts.set(number, (counts.get(number) || 0) + 1);
-      }
-      return counts;
-    }
-
     function lvSetSearchQuantity(badge, count) {
       badge.hidden = count <= 0;
       badge.textContent = count > 0 ? "×" + count : "";
@@ -2489,16 +2563,40 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
     }
 
     // Update existing search results without resetting filters, pagination or scroll.
+    function lvSetSearchQuickControls(element, counts) {
+      const number = element.dataset.lvCardNumber;
+      const current = counts.exact.get(number) || 0;
+      const badge = element.querySelector(".lv-search-quantity");
+      if (badge) lvSetSearchQuantity(badge, current);
+      const amount = element.querySelector(".lv-quick-count");
+      if (!amount) return;
+      amount.textContent = String(current);
+      amount.setAttribute("aria-label", "デッキ採用枚数 " + current + "枚");
+      element.querySelector(".lv-quick-minus").disabled = current === 0;
+      const plus = element.querySelector(".lv-quick-plus");
+      const reason = lvDeckAddReason({card_number:number,card_type:element.dataset.lvCardType}, counts);
+      plus.disabled = !!reason;
+      plus.title = reason;
+    }
     function lvRefreshSearchQuantities() {
-      const counts = lvSearchDeckCounts();
+      const counts = lvDeckQuantityCounts();
       for (const element of document.querySelectorAll("#cards [data-lv-card-number]")) {
-        const badge = element.querySelector(".lv-search-quantity");
-        if (badge) lvSetSearchQuantity(badge, counts.get(element.dataset.lvCardNumber) || 0);
+        lvSetSearchQuickControls(element, counts);
       }
+    }
+    function lvInitSearchQuantityMode() {
+      const select = document.getElementById("lv-search-quantity-mode");
+      try { select.value = localStorage.getItem("loveca-search-quantity-mode") === "quick" ? "quick" : "detail"; } catch (_) {}
+      const update = () => {
+        document.getElementById("cards").dataset.quantityMode = select.value === "quick" ? "quick" : "detail";
+        try { localStorage.setItem("loveca-search-quantity-mode", select.value); } catch (_) {}
+      };
+      select.addEventListener("change", update);
+      update();
     }
 
     function lvAppendCards(start) {
-      const counts = lvSearchDeckCounts();
+      const counts = lvDeckQuantityCounts();
       const container = document.getElementById("cards");
       const end = Math.min(lvCardLimit, lvFilteredCards.length);
       document.getElementById("status").textContent = end < lvFilteredCards.length
@@ -2512,6 +2610,7 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
         const element = document.createElement("div");
         element.className = "card";
         element.dataset.lvCardNumber = card.card_number || "";
+        element.dataset.lvCardType = card.card_type || "";
 element.addEventListener("click", () => {
   showCardDetail(card);
 });
@@ -2531,8 +2630,13 @@ element.addEventListener("click", () => {
           ? "コスト: " + (card.cost ?? "-")
           : "エネルギー";
         details.textContent = statLabel + " / " + (card.rarity || "-") +
-          (["メンバー", "ライブ"].includes(card.card_type)
-            ? "\nブレードハート: " + lvBladeHeartText(card) : "");
+          (card.card_type === "メンバー" ? "\nスタッツ: " + (card.lv_stats ?? "未確認") : "");
+        if (["メンバー", "ライブ"].includes(card.card_type)) {
+          const bladeInfo = document.createElement("span");
+          bladeInfo.className = "lv-search-blade-info";
+          bladeInfo.textContent = "\nブレードハート: " + lvBladeHeartText(card);
+          details.append(bladeInfo);
+        }
 
         const image = document.createElement("img");
         image.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + (card.image_url || "").trim();
@@ -2545,10 +2649,26 @@ element.addEventListener("click", () => {
         art.className = "lv-search-art";
         const quantity = document.createElement("span");
         quantity.className = "lv-search-quantity";
-        lvSetSearchQuantity(quantity, counts.get(card.card_number) || 0);
+        lvSetSearchQuantity(quantity, counts.exact.get(card.card_number) || 0);
         art.append(image, quantity);
 
         element.append(art, number, name, details);
+        const controls = document.createElement("div");
+        controls.className = "lv-search-quick-controls";
+        controls.addEventListener("click", event => event.stopPropagation());
+        const minus = document.createElement("button"), plus = document.createElement("button");
+        minus.type = plus.type = "button";
+        minus.className = "lv-quick-minus"; plus.className = "lv-quick-plus";
+        minus.textContent = "−"; plus.textContent = "+";
+        minus.setAttribute("aria-label", (card.name || card.card_number) + "を1枚減らす");
+        plus.setAttribute("aria-label", (card.name || card.card_number) + "を1枚追加");
+        minus.addEventListener("click", () => lvRemoveSearchCard(card));
+        plus.addEventListener("click", () => addToDeck(card));
+        const count = document.createElement("span");
+        count.className = "lv-quick-count";
+        controls.append(minus, count, plus);
+        element.append(controls);
+        lvSetSearchQuickControls(element, counts);
         const pointBadge = lvPointBadge(card);
         if (pointBadge) element.append(pointBadge);
         if (lvActiveEffectTerms.length) {
@@ -2589,7 +2709,7 @@ element.addEventListener("click", () => {
           }
 
           const page = await response.json();
-          allCards.push(...page);
+          allCards.push(...page.map(lvPrepareSearchStats));
 
           if (page.length < pageSize) break;
           offset += pageSize;
@@ -2608,6 +2728,7 @@ element.addEventListener("click", () => {
       }
     }
 
+    lvInitSearchQuantityMode();
     document.getElementById("search")
       .addEventListener("input", renderCards);
     document.getElementById("lv-effect-search")
@@ -2791,7 +2912,7 @@ for (const points of [...new Set(LV_RESTRICTION_POINTS.values())].sort((a,b)=>a-
 
 document.getElementById("kind-filter").addEventListener("change", renderCards);
 document.getElementById("lv-reset-search").addEventListener("click", lvResetSearch);
-for (const id of ["blade-heart-filter", "lv-rarity-filter", "lv-point-filter", "lv-sort", "lv-sort-direction"]) {
+for (const id of ["blade-heart-filter", "lv-rarity-filter", "lv-point-filter", "lv-effect-category-filter", "lv-sort", "lv-sort-direction"]) {
   document.getElementById(id).addEventListener("change", renderCards);
 }
 document.getElementById("lv-expansion-filter").addEventListener("change", () => {
@@ -2844,6 +2965,7 @@ function showCardDetail(card, originCard = null) {
       ? "\nコスト：" + (card.cost ?? "-") +
         "\nブレード：" + (card.blade ?? "-") +
         "\nハート：" + (card.hearts?.raw ?? "-") +
+        "\nスタッツ：" + (card.lv_stats ?? "未確認") +
         "\nブレードハート：" + lvBladeHeartText(card)
       : "") +
     "\nレアリティ：" + (card.rarity ?? "-") +
