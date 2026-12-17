@@ -93,7 +93,7 @@
       #lv-header-actions { gap: 4px; }
       #lv-usage-button, #loveca-auth #la-title { padding-left: 7px; padding-right: 7px; }
     }
-    #lv-usage-dialog, #lv-settings-dialog {
+    #lv-usage-dialog, #lv-settings-dialog, #lv-guide-dialog {
       box-sizing: border-box;
       width: min(460px, calc(100% - 32px));
       max-height: min(85vh, 720px);
@@ -107,8 +107,8 @@
       font: 14px/1.7 sans-serif;
       box-shadow: 0 12px 40px #26132226;
     }
-    #lv-usage-dialog:not([open]), #lv-settings-dialog:not([open]) { display: none; }
-    #lv-usage-dialog::backdrop, #lv-settings-dialog::backdrop { background: #20202b75; }
+    #lv-usage-dialog:not([open]), #lv-settings-dialog:not([open]), #lv-guide-dialog:not([open]) { display: none; }
+    #lv-usage-dialog::backdrop, #lv-settings-dialog::backdrop, #lv-guide-dialog::backdrop { background: #20202b75; }
     #lv-settings-dialog { width: min(480px, calc(100% - 28px)); }
     .lv-settings-body { padding: 18px 16px 20px; background: #f5f6fa; }
     .lv-settings-section { margin: 0 0 16px; }
@@ -140,7 +140,7 @@
     .lv-usage-body h3 { font-size: 15px; color: #a82064; margin: 14px 0 4px; }
     .lv-usage-body h3:first-of-type { margin-top: 0; }
     .lv-usage-body a { color: #a82064; text-decoration: underline; }
-    #lv-usage-close, #lv-settings-close {
+    #lv-usage-close, #lv-settings-close, #lv-guide-close {
       min-height: 44px;
       padding: 8px 14px;
       border: 1px solid #d6d9e0;
@@ -225,6 +225,40 @@
     }
     .lv-account-menu button[type="submit"] { background: #c82c79; border-color: #c82c79; color: #fff; font-weight: 700; }
     .lv-account-menu button:disabled { opacity: .6; cursor: wait; }
+    .lv-account-menu #la-guide {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; width: 100%; margin-top: 12px;
+      color: #a82064; background: #fff5fa; border-color: #efd0e1;
+      font-weight: 700; text-align: left;
+    }
+    #lv-guide-dialog { width: min(560px, calc(100% - 24px)); }
+    .lv-guide-body { background: #f5f6fa; padding: 12px 14px 18px; }
+    .lv-guide-section {
+      margin: 0 0 8px; border: 1px solid #e2e3e9;
+      border-radius: 10px; background: #fff; overflow: hidden;
+    }
+    .lv-guide-section > summary {
+      display: flex; align-items: center; justify-content: space-between;
+      box-sizing: border-box; min-height: 48px; gap: 10px;
+      padding: 12px; color: #333; font-size: 15px; font-weight: 700;
+      cursor: pointer; list-style: none;
+    }
+    .lv-guide-section > summary::-webkit-details-marker { display: none; }
+    .lv-guide-section > summary::after { content: "▾"; color: #a82064; flex-shrink: 0; }
+    .lv-guide-section[open] > summary { color: #a82064; background: #fff5fa; }
+    .lv-guide-section[open] > summary::after { content: "▴"; }
+    .lv-guide-content { padding: 4px 12px 12px; overflow-wrap: anywhere; }
+    .lv-guide-content p { margin: 9px 0; }
+    .lv-guide-content ol, .lv-guide-content ul { padding-left: 1.5em; margin: 8px 0; }
+    .lv-guide-content li { padding: 2px 0; margin-bottom: 4px; }
+    .lv-guide-content a { color: #a82064; text-decoration: underline; }
+    .lv-guide-content .lv-guide-note {
+      padding: 9px 10px; border-radius: 7px; background: #f5f6fa;
+      color: #555966; font-size: 13px;
+    }
+    #la-guide:focus-visible, #lv-guide-close:focus-visible, .lv-guide-section > summary:focus-visible {
+      outline: 2px solid #92205a; outline-offset: -2px;
+    }
     #la-title:focus-visible, #lv-main-nav button:focus-visible {
       outline: 2px solid #92205a;
       outline-offset: 2px;
@@ -356,6 +390,50 @@
         </div>
       </section>
       <p class="lv-settings-save">設定はこの端末に自動保存されます。</p>
+    </div>
+  </dialog>
+  <dialog id="lv-guide-dialog" aria-labelledby="lv-guide-title">
+    <div class="lv-usage-heading">
+      <h2 id="lv-guide-title">使い方ガイド</h2>
+      <button type="button" id="lv-guide-close" autofocus>閉じる</button>
+    </div>
+    <div class="lv-guide-body">
+      <details class="lv-guide-section" open>
+        <summary>はじめてのデッキ作成</summary>
+        <div class="lv-guide-content"><ol><li>「デッキ編集」から「新規デッキ」を押し、デッキ名を入力します。編集中の内容が必要な場合は、先に保存してください。</li><li>「カード検索」でカードを探し、カードをタップして詳細を開きます。「デッキ採用枚数」で入れたい枚数を選びます。</li><li>「デッキ編集」に戻り、メンバー48枚・ライブ12枚・エネルギー12枚を目安に構築します。</li><li>枚数・ラブカポイントを確認し、「デッキを保存」を押します。次回は「デッキ一覧」から編集を再開できます。</li></ol><p class="lv-guide-note">保存先はログイン中ならクラウド、未ログインならこの端末です。大会の規定は公式情報をご確認ください。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>カード検索・絞り込み</summary>
+        <div class="lv-guide-content"><ul><li><strong>基本検索：</strong>カード名・カード番号、効果テキスト、種類、シリーズ、ユニットで探せます。シリーズを選ぶと対応するユニットに絞られます。</li><li><strong>コスト・数値：</strong>コスト、ブレード数、ライブスコア、スタッツを「ちょうど」「以上」「以下」「範囲」で指定できます。スタッツ＝ブレード数＋所持ハート合計です。</li><li><strong>ハート・効果：</strong>所持・必要ハートの色と個数、ブレードハート、効果分類を指定できます。「＋ 条件を追加」で複数色の条件を追加でき、すべての条件を満たすカードが表示されます。バニラ（効果なし）にも絞れます。</li><li><strong>収録・規制：</strong>収録弾、PRカードの配布開始月、ラブカポイントで絞れます。</li><li><strong>レアリティ：</strong>最低レアリティ、高レアリティに絞れます。1種類しかないカードはどちらにも表示されます。</li><li><strong>並び替え：</strong>発売日、コスト、スタッツ、ライブスコアなどを昇順・降順で並べられます。</li></ul><p class="lv-guide-note">効果分類は自動判定です。絞り込みを解除するには「条件をリセット」を押してください。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>カード詳細・採用枚数の変更</summary>
+        <div class="lv-guide-content"><p>検索結果のカードをタップすると、カード画像、コストやハートなどの情報、効果テキスト、採用枚数が確認できます。効果テキストはタップして開閉できます。別イラスト・レアリティがある場合は下部から確認できます。</p><ul><li>採用枚数の数字をタップすると、その枚数に変更できます。</li><li>検索結果には現在の採用枚数が表示されます。</li><li>詳細画面を開かず枚数を変更したい場合は、上部の⚙︎「設定」→「枚数変更方法」→「検索結果から直接変更（＋／−）」を選びます。従来の詳細画面でも変更できます。</li></ul><p class="lv-guide-note">設定は端末ごとに保存されます。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>デッキ編集・ラブカポイント</summary>
+        <div class="lv-guide-content"><p>「デッキ編集」でカード一覧と各種類の合計枚数、ラブカポイントを確認できます。カードをタップすると詳細画面から採用枚数を変更できます。</p><p>ラブカポイントは対象カードの採用枚数に応じて合算されます。上限の超過表示やカードごとのポイントを確認してください。</p><p class="lv-guide-note">情報に誤りや更新の遅れがある可能性があります。大会前は公式サイトの最新規定を必ず確認してください。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>デッキ分析</summary>
+        <div class="lv-guide-content"><p>「デッキ編集」→「デッキ分析」を開き、確認したい項目を選びます。</p><ul><li><strong>ブレハ：</strong>色・種類ごとのブレードハート個数、採用枚数や割合、ブレハなしの枚数。</li><li><strong>コスト：</strong>メンバーのコスト別採用枚数。</li><li><strong>ハート：</strong>メンバーの所持ハートの色別合計。ライブの必要ハートは含みません。</li><li><strong>ライブ：</strong>基本ライブスコアの分布と平均。</li><li><strong>メンバー別採用枚数：</strong>各分析タブの下部にある項目をタップすると、デッキ内の同じ名前のメンバーを合算して表示します。コスト・イラスト・レアリティが違っても同名なら合算します。採用されているキャラのみ枚数が多い順に表示します。</li></ul><p class="lv-guide-note">カードに記載された基本値を集計します。効果による増減や未取得情報は自動計算されません。複数人カードは登録名称単位です。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>デッキ一覧・複製・比較</summary>
+        <div class="lv-guide-content"><p>「デッキ一覧」から保存済みデッキの「編集」「複製」「削除」ができます。調整前の構築を残しておきたいときは、複製して別名で保存すると便利です。</p><ol><li>「デッキ一覧」→「デッキ比較」を開きます。</li><li>A（変更前）とB（変更後）に、保存済みデッキまたは編集中のデッキを選びます。</li><li>「カード差分」「ブレハ」「構成比較」から、採用枚数の増減や各構成の違いを確認できます。</li></ol><p class="lv-guide-note">比較するだけではデッキは書き換わりません。同名デッキへの保存は上書きになる場合があります。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>デッキ画像の保存</summary>
+        <div class="lv-guide-content"><p>「デッキ編集」→「デッキ画像」から画像を作成できます。</p><ul><li><strong>PNGを直接作成：</strong>成功すると「画像を保存」や「PNGをダウンロード」が表示されます。</li><li><strong>高画質PDFを経由：</strong>「高画質PDFを準備」→「PDFを保存（印刷）」→ 印刷プレビューの共有メニューなどからPDFを保存し、「PDFからPNG変換」で選択します。</li><li><strong>iPhoneのホーム画面版：</strong>「Safari保存用URLをコピー」が表示された場合はSafariアプリのアドレス欄に貼り付け、開いた画面からPDFを準備します。</li><li><strong>スクショ用表示：</strong>画像保存に失敗する場合は、撮影用の表示に切り替えてスクリーンショットを撮れます。</li></ul><p class="lv-guide-note">端末や通信状態によって画像取得・印刷・保存が失敗することがあります。PDFやスクショ用表示もお試しください。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>共有URL・DECK LOG</summary>
+        <div class="lv-guide-content"><p><strong>デッキを共有する：</strong>「デッキ編集」→「共有URL」→「URLをコピー」。受け取った人はログイン不要で構築を閲覧できます。「編集に取り込む」を選ぶと、自分の編集中のデッキにコピーされます。</p><p class="lv-guide-note">共有URLを知っている人は内容を閲覧できます。公開したくない構築や個人情報を含むデッキ名に注意してください。発行済みURLは無効化できません。</p><p><strong>DECK LOG：</strong>「デッキ編集」→「DECK LOG」を開くと、カード番号・枚数の確認、レシピのコピー、入力済みチェックができます。所定の枚数が揃ったら案内から公式サイトを開き、公式側で入力・コード発行を行ってください。発行済みコードはこの端末に保存できます。</p><p class="lv-guide-note">このツールから保存しただけでは大会登録は完了しません。公式サービスの利用条件・大会規定に従ってください。</p></div>
+      </details>
+      <details class="lv-guide-section">
+        <summary>アカウント・バックアップ・問い合わせ</summary>
+        <div class="lv-guide-content"><p>右上の「ログイン」からメールアドレスと8文字以上のパスワードで新規登録し、届いた認証メールの案内に従ってください。ログインして保存したクラウドデッキは、別端末でも同じアカウントから読み込めます。</p><p>ログイン前に端末保存したデッキは、「デッキ編集」→「その他」→「バックアップ・端末データ移行」から移行できます。バックアップの保存・復元機能もあります。重要なデッキは定期的に控えを残してください。</p><p>本ツールは非公式です。利用前に上部の「注意（使用上の注意）」をご確認ください。</p><p>不具合・改善要望はXの <a href="https://x.com/tukugame2943" target="_blank" rel="noopener noreferrer">@tukugame2943</a> へDMでご連絡ください。端末・ブラウザ・発生した画面を添えていただけると確認しやすくなります。</p></div>
+      </details>
     </div>
   </dialog>
   <dialog id="lv-usage-dialog" aria-labelledby="lv-usage-title">
@@ -3931,9 +4009,23 @@ const validDecks = obj =>
         minlength="8" required>
       <button type="submit">パスワードを変更</button>
     </form>
+    <button type="button" id="la-guide" aria-haspopup="dialog" aria-controls="lv-guide-dialog"><span>使い方ガイド</span><span aria-hidden="true">›</span></button>
     </div>`;
 
   document.getElementById("lv-header-actions").append(panel);
+  const guide = document.getElementById("lv-guide-dialog");
+  const guideTrigger = panel.querySelector("#la-guide");
+  guideTrigger.addEventListener("click", () => {
+    panel.open = false;
+    if (!guide.open) guide.showModal();
+  });
+  document.getElementById("lv-guide-close").addEventListener("click", () => guide.close());
+  guide.addEventListener("click", event => {
+    if (event.target !== guide) return;
+    const r = guide.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close();
+  });
+  guide.addEventListener("close", () => panel.querySelector("#la-title").focus({preventScroll:true}));
   document.addEventListener("click", event => {
     if (panel.open && !panel.contains(event.target)) panel.open = false;
   });
