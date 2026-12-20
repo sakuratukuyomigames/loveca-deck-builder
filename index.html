@@ -415,7 +415,7 @@
       </details>
       <details class="lv-guide-section">
         <summary>カード検索・絞り込み</summary>
-        <div class="lv-guide-content"><ul><li><strong>基本検索：</strong>カード名・カード番号、効果テキスト、種類、シリーズ、ユニットで探せます。シリーズを選ぶと対応するユニットに絞られます。</li><li><strong>コスト・数値：</strong>コスト、ブレード数、ライブスコア、スタッツを「ちょうど」「以上」「以下」「範囲」で指定できます。スタッツ＝ブレード数＋所持ハート合計です。</li><li><strong>ハート・効果：</strong>所持・必要ハートの色と個数、ブレードハート、効果分類を指定できます。「＋ 条件を追加」で複数色の条件を追加でき、すべての条件を満たすカードが表示されます。バニラ（効果なし）にも絞れます。</li><li><strong>収録・規制：</strong>収録弾、PRカードの配布開始月、ラブカポイントで絞れます。</li><li><strong>レアリティ：</strong>最低レアリティ、高レアリティに絞れます。1種類しかないカードはどちらにも表示されます。</li><li><strong>並び替え：</strong>発売日、コスト、スタッツ、ライブスコアなどを昇順・降順で並べられます。</li></ul><p class="lv-guide-note">効果分類は自動判定です。絞り込みを解除するには「条件をリセット」を押してください。</p></div>
+        <div class="lv-guide-content"><ul><li><strong>基本検索：</strong>カード名・カード番号、効果テキスト、種類、シリーズ、ユニットで探せます。シリーズを選ぶと対応するユニットに絞られます。</li><li><strong>コスト・数値：</strong>コスト、ブレード数、ライブスコア、スタッツを「ちょうど」「以上」「以下」「範囲」で指定できます。スタッツはメンバーならブレード数＋所持ハート合計、ライブなら必要ハート合計（無色を含む）です。エネルギーは対象外です。</li><li><strong>ハート・効果：</strong>所持・必要ハートの色と個数、ブレードハート、効果分類を指定できます。「＋ 条件を追加」で複数色の条件を追加でき、すべての条件を満たすカードが表示されます。バニラ（効果なし）にも絞れます。</li><li><strong>収録・規制：</strong>収録弾、PRカードの配布開始月、ラブカポイントで絞れます。</li><li><strong>レアリティ：</strong>最低レアリティ、高レアリティに絞れます。1種類しかないカードはどちらにも表示されます。</li><li><strong>並び替え：</strong>発売日、コスト、スタッツ、ライブスコアなどを昇順・降順で並べられます。</li></ul><p class="lv-guide-note">効果分類は自動判定です。絞り込みを解除するには「条件をリセット」を押してください。</p></div>
       </details>
       <details class="lv-guide-section">
         <summary>カード詳細・採用枚数の変更</summary>
@@ -698,7 +698,7 @@
       </select>
     </div>
     <div class="lv-filter-field lv-number-filter-row">
-      <label for="lv-stats-filter" aria-label="スタッツ（ブレード＋所持ハート）">スタッツ<span class="lv-number-label-note">（ブレード＋所持ハート）</span></label>
+      <label for="lv-stats-filter" id="lv-stats-label" aria-label="スタッツ（メンバー：ブレード＋所持ハート、ライブ：必要ハート合計）" title="メンバー：ブレード＋所持ハート／ライブ：必要ハート合計">スタッツ<span class="lv-number-label-note">（メンバー／ライブ）</span></label>
       <select id="lv-stats-filter"><option value="">すべて</option></select>
       <select id="lv-stats-filter-operator" aria-label="スタッツの比較条件">
         <option value="eq">ちょうど</option><option value="ge">以上</option><option value="le">以下</option><option value="range">範囲</option>
@@ -1543,7 +1543,7 @@ const LV_NUMERIC_SEARCH_FIELDS = [
   {id:"cost-filter", key:"cost", kind:"メンバー", unit:"コスト", minimumMax:21},
   {id:"blade-filter", key:"blade", kind:"メンバー", unit:"本", minimumMax:10},
   {id:"live-score-filter", key:"score", kind:"ライブ", unit:"点", minimumMax:10},
-  {id:"lv-stats-filter", key:"lv_stats", kind:"メンバー", unit:"", minimumMax:12}
+  {id:"lv-stats-filter", key:"lv_stats", kinds:["メンバー","ライブ"], unit:"", minimumMax:12}
 ];
 
 function lvRefreshNumericFilters() {
@@ -1551,7 +1551,7 @@ function lvRefreshNumericFilters() {
     const lower = document.getElementById(field.id);
     const upper = document.getElementById(field.id + "-upper");
     const current = lower.value, currentUpper = upper.value;
-    const observed = allCards.filter(card => card.card_type === field.kind)
+    const observed = allCards.filter(card => field.kinds ? field.kinds.includes(card.card_type) : card.card_type === field.kind)
       .map(card => lvAnalysisNumber(card[field.key])).filter(n => n !== null);
     // 閾値は実在カードの最大値まで用意する。異常な数値で大量の選択肢を作らない。
     const max = Math.min(100, Math.max(field.minimumMax, ...observed));
@@ -1677,6 +1677,14 @@ function lvStatEffectCategories(card) {
 function lvPrepareSearchStats(card) {
   card.lv_stats = null;
   card.lv_effect_categories = [];
+  if (card.card_type === "ライブ") {
+    // ライブのスタッツは必要ハートの総数（無色を含む）。ロード時に一度だけ算出する。
+    const stored = card.hearts?.search_stats;
+    const savedTotal = stored?.version === 1 ? lvAnalysisNumber(stored.total) : null;
+    const hearts = savedTotal === null ? lvReadMemberHearts(card) : null;
+    card.lv_stats = savedTotal ?? (hearts ? Object.values(hearts).reduce((sum,n)=>sum+n,0) : null);
+    return card;
+  }
   if (card.card_type !== "メンバー") return card;
   const stored = card.hearts?.search_stats;
   if (stored?.version === 1) {
@@ -2580,7 +2588,7 @@ function lvSortSearchResults(cards) {
         const hearts = card.card_type === "メンバー" ? lvReadMemberHearts(card) : null;
         return hearts ? Object.values(hearts).reduce((sum,n)=>sum+n,0) : null;
       }
-      case "stats": return card.card_type === "メンバー" ? lvAnalysisNumber(card.lv_stats) : null;
+      case "stats": return ["メンバー","ライブ"].includes(card.card_type) ? lvAnalysisNumber(card.lv_stats) : null;
       case "score": return card.card_type === "ライブ" ? lvAnalysisNumber(card.score) : null;
       default: return null;
     }
@@ -2815,6 +2823,12 @@ function renderCards() {
 const effectTerms = lvEffectTerms(document.getElementById("lv-effect-search").value);
 
 const selectedKind = document.getElementById("kind-filter").value;
+const statsLabel = document.getElementById("lv-stats-label");
+const statsNote = selectedKind === "ライブ" ? "必要ハート合計" :
+  selectedKind === "メンバー" ? "ブレード＋所持ハート" : "メンバー／ライブ";
+statsLabel.querySelector(".lv-number-label-note").textContent = "（" + statsNote + "）";
+statsLabel.setAttribute("aria-label", selectedKind === "ライブ" || selectedKind === "メンバー" ?
+  "スタッツ（" + statsNote + "）" : "スタッツ（メンバー：ブレード＋所持ハート、ライブ：必要ハート合計）");
 
 const selectedCost = lvReadNumericSearch("cost-filter");
 
@@ -2868,7 +2882,7 @@ const matchesBladeHeart = lvMatchesBladeHeart(card, selectedBladeHeart, selected
 
 return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHeart &&
   matchesScore && matchesBladeHeart && (!lvNumericSearchActive(selectedStats) ||
-    (card.card_type === "メンバー" && lvMatchesNumericSearch(card.lv_stats, selectedStats))) &&
+    (["メンバー","ライブ"].includes(card.card_type) && lvMatchesNumericSearch(card.lv_stats, selectedStats))) &&
   lvMatchesStatEffect(card, selectedStatEffect) && lvMatchesEffect(card, effectTerms);
 
 });
@@ -2956,7 +2970,7 @@ element.addEventListener("click", () => {
           ? "コスト: " + (card.cost ?? "-")
           : "エネルギー";
         details.textContent = statLabel + " / " + (card.rarity || "-") +
-          (card.card_type === "メンバー" ? "\nスタッツ: " + (card.lv_stats ?? "未確認") : "");
+          (["メンバー","ライブ"].includes(card.card_type) ? "\nスタッツ: " + (card.lv_stats ?? "未確認") : "");
         if (["メンバー", "ライブ"].includes(card.card_type)) {
           const bladeInfo = document.createElement("span");
           bladeInfo.className = "lv-search-blade-info";
@@ -3287,6 +3301,7 @@ function showCardDetail(card, originCard = null) {
     (card.card_type === "ライブ"
       ? "\nスコア：" + (card.score ?? "-") +
         "\n必要ハート：" + (card.hearts?.raw ?? "-") +
+        "\nスタッツ：" + (card.lv_stats ?? "未確認") +
         "\nブレードハート：" + lvBladeHeartText(card)
       : card.card_type === "メンバー"
       ? "\nコスト：" + (card.cost ?? "-") +
