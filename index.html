@@ -46,52 +46,84 @@
       line-height: 1.35;
       min-width: 0;
     }
-    #lv-header-actions {
+    #lv-header-actions { flex: 0 0 auto; }
+    #lv-site-menu { position: relative; }
+    #lv-menu-title {
       display: flex;
-      flex: 0 0 auto;
       align-items: center;
-      gap: 6px;
-    }
-    #lv-usage-button, #lv-settings-button {
-      appearance: none;
+      justify-content: center;
+      gap: 7px;
       box-sizing: border-box;
       min-height: 44px;
-      padding: 8px 10px;
+      padding: 9px 12px;
       border: 1px solid #ffffffa0;
       border-radius: 10px;
       background: #ffffff24;
       color: #fff;
-      font-family: inherit;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
-      line-height: 1.35;
       white-space: nowrap;
+      list-style: none;
       cursor: pointer;
     }
-    #lv-settings-button {
-      display: inline-flex;
+    #lv-menu-title::-webkit-details-marker { display: none; }
+    #lv-menu-title:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    #lv-site-menu[open] > #lv-menu-title { background: #fff; color: #a82064; }
+    .lv-menu-icon { font-size: 18px; line-height: 1; }
+    #lv-menu-panel {
+      position: absolute;
+      top: calc(100% + 10px);
+      right: 0;
+      width: min(320px, calc(100vw - 24px));
+      max-height: 70vh;
+      max-height: 70dvh;
+      overflow-y: auto;
+      box-sizing: border-box;
+      padding: 6px;
+      border: 1px solid #e6dfe4;
+      border-radius: 12px;
+      background: #fff;
+      color: #222;
+      box-shadow: 0 8px 30px #36192c26;
+      text-align: left;
+    }
+    #lv-menu-panel > button, #la-title {
+      appearance: none;
+      display: flex;
       align-items: center;
-      justify-content: center;
-      width: 44px;
-      min-width: 44px;
-      padding: 0;
-      font-size: 25px;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 48px;
+      margin: 0;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 7px;
+      background: #fff;
+      color: #333;
+      font: 700 15px/1.4 sans-serif;
+      text-align: left;
+      cursor: pointer;
+    }
+    #lv-menu-panel > button::after {
+      content: "›";
+      margin-left: auto;
+      color: #a82064;
+      font-size: 20px;
       line-height: 1;
     }
-    #lv-usage-button .lv-usage-short { display: none; }
+    #lv-menu-panel > button + button,
+    #lv-menu-account-slot:not(:empty) + button { border-top: 1px solid #eee8ed; }
+    #lv-menu-panel > button:hover, #la-title:hover { background: #fff5fa; color: #a82064; }
+    #lv-menu-panel > button:focus-visible, #la-title:focus-visible {
+      outline: 2px solid #92205a;
+      outline-offset: -2px;
+    }
     @media (max-width: 480px) {
       #lv-site-header { padding-left: 12px; padding-right: 12px; }
-      .lv-header-inner { gap: 6px; }
-      #lv-header-actions { gap: 4px; }
-      #lv-usage-button { min-width: 44px; padding-left: 7px; padding-right: 7px; }
-      #lv-usage-button .lv-usage-full { display: none; }
-      #lv-usage-button .lv-usage-short { display: inline; }
-    }
-    @media (max-width: 360px) {
-      #lv-site-header { padding-left: 12px; padding-right: 12px; }
-      .lv-header-inner { gap: 6px; }
-      #lv-header-actions { gap: 4px; }
-      #lv-usage-button, #loveca-auth #la-title { padding-left: 7px; padding-right: 7px; }
+      .lv-header-inner { gap: 8px; }
+      #lv-menu-title { padding: 8px 10px; }
     }
     #lv-usage-dialog, #lv-settings-dialog, #lv-guide-dialog {
       box-sizing: border-box;
@@ -156,55 +188,33 @@
       outline-offset: 2px;
     }
     #loveca-auth {
-      position: relative;
-      flex: 0 0 auto;
       font-size: 14px;
       font-weight: 500;
       text-align: left;
     }
-    #la-title {
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      min-height: 44px;
-      padding: 8px 10px;
-      border: 1px solid #ffffffa0;
-      border-radius: 10px;
-      background: #ffffff24;
-      color: #fff;
-      font-size: 12px;
-      font-weight: 700;
-      white-space: nowrap;
-      list-style: none;
-      cursor: pointer;
-    }
+    #la-title { justify-content: flex-start; list-style: none; }
     #la-title::-webkit-details-marker { display: none; }
+    #la-title::after {
+      content: "▾";
+      margin-left: auto;
+      color: #a82064;
+    }
     #la-title[data-signed-in="true"]::before {
       content: "";
       flex: 0 0 7px;
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #fff;
+      background: #a82064;
     }
-    #loveca-auth[open] #la-title { background: #fff; color: #a82064; }
-    #loveca-auth[open] #la-title[data-signed-in="true"]::before { background: #a82064; }
+    #loveca-auth[open] #la-title { background: #fff5fa; color: #a82064; }
+    #loveca-auth[open] #la-title::after { content: "▴"; }
     .lv-account-menu {
-      position: absolute;
-      top: calc(100% + 10px);
-      right: 0;
-      width: min(320px, calc(100vw - 32px));
-      max-height: 70vh;
-      overflow: auto;
       box-sizing: border-box;
-      padding: 14px;
-      border: 1px solid #e6dfe4;
-      border-radius: 12px;
+      min-width: 0;
+      padding: 10px 12px 14px;
       background: #fff;
       color: #222;
-      box-shadow: 0 8px 30px #36192c26;
       overflow-wrap: anywhere;
       font-size: 14px;
       font-weight: 400;
@@ -225,12 +235,6 @@
     }
     .lv-account-menu button[type="submit"] { background: #c82c79; border-color: #c82c79; color: #fff; font-weight: 700; }
     .lv-account-menu button:disabled { opacity: .6; cursor: wait; }
-    .lv-account-menu #la-guide {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 8px; width: 100%; margin-top: 12px;
-      color: #a82064; background: #fff5fa; border-color: #efd0e1;
-      font-weight: 700; text-align: left;
-    }
     #lv-guide-dialog { width: min(560px, calc(100% - 24px)); }
     .lv-guide-body { background: #f5f6fa; padding: 12px 14px 18px; }
     .lv-guide-section {
@@ -259,7 +263,7 @@
     #la-guide:focus-visible, #lv-guide-close:focus-visible, .lv-guide-section > summary:focus-visible {
       outline: 2px solid #92205a; outline-offset: -2px;
     }
-    #la-title:focus-visible, #lv-main-nav button:focus-visible {
+    #lv-main-nav button:focus-visible {
       outline: 2px solid #92205a;
       outline-offset: 2px;
     }
@@ -367,8 +371,15 @@
     <div class="lv-header-inner" id="lv-header-inner">
       <h1 class="lv-site-title">ラブカ デッキビルダー</h1>
       <div id="lv-header-actions">
-        <button type="button" id="lv-usage-button" aria-label="使用上の注意" aria-haspopup="dialog" aria-controls="lv-usage-dialog"><span class="lv-usage-full">使用上の注意</span><span class="lv-usage-short" aria-hidden="true">注意</span></button>
-        <button type="button" id="lv-settings-button" aria-label="設定" aria-haspopup="dialog" aria-controls="lv-settings-dialog" title="設定"><span aria-hidden="true">⚙︎</span></button>
+        <details id="lv-site-menu">
+          <summary id="lv-menu-title"><span class="lv-menu-icon" aria-hidden="true">☰</span><span>メニュー</span></summary>
+          <div id="lv-menu-panel">
+            <div id="lv-menu-account-slot"></div>
+            <button type="button" id="lv-settings-button" aria-haspopup="dialog" aria-controls="lv-settings-dialog">設定</button>
+            <button type="button" id="la-guide" aria-haspopup="dialog" aria-controls="lv-guide-dialog">使い方ガイド</button>
+            <button type="button" id="lv-usage-button" aria-haspopup="dialog" aria-controls="lv-usage-dialog">使用上の注意</button>
+          </div>
+        </details>
       </div>
     </div>
   </header>
@@ -408,7 +419,7 @@
       </details>
       <details class="lv-guide-section">
         <summary>カード詳細・採用枚数の変更</summary>
-        <div class="lv-guide-content"><p>検索結果のカードをタップすると、カード画像、コストやハートなどの情報、効果テキスト、採用枚数が確認できます。効果テキストはタップして開閉できます。別イラスト・レアリティがある場合は下部から確認できます。</p><ul><li>採用枚数の数字をタップすると、その枚数に変更できます。</li><li>検索結果には現在の採用枚数が表示されます。</li><li>詳細画面を開かず枚数を変更したい場合は、上部の⚙︎「設定」→「枚数変更方法」→「検索結果から直接変更（＋／−）」を選びます。従来の詳細画面でも変更できます。</li></ul><p class="lv-guide-note">設定は端末ごとに保存されます。</p></div>
+        <div class="lv-guide-content"><p>検索結果のカードをタップすると、カード画像、コストやハートなどの情報、効果テキスト、採用枚数が確認できます。効果テキストはタップして開閉できます。別イラスト・レアリティがある場合は下部から確認できます。</p><ul><li>採用枚数の数字をタップすると、その枚数に変更できます。</li><li>検索結果には現在の採用枚数が表示されます。</li><li>詳細画面を開かず枚数を変更したい場合は、右上の「メニュー」→「設定」→「枚数変更方法」→「検索結果から直接変更（＋／−）」を選びます。従来の詳細画面でも変更できます。</li></ul><p class="lv-guide-note">設定は端末ごとに保存されます。</p></div>
       </details>
       <details class="lv-guide-section">
         <summary>デッキ編集・ラブカポイント</summary>
@@ -432,7 +443,7 @@
       </details>
       <details class="lv-guide-section">
         <summary>アカウント・バックアップ・問い合わせ</summary>
-        <div class="lv-guide-content"><p>右上の「ログイン」からメールアドレスと8文字以上のパスワードで新規登録し、届いた認証メールの案内に従ってください。ログインして保存したクラウドデッキは、別端末でも同じアカウントから読み込めます。</p><p>ログイン前に端末保存したデッキは、「デッキ編集」→「その他」→「バックアップ・端末データ移行」から移行できます。バックアップの保存・復元機能もあります。重要なデッキは定期的に控えを残してください。</p><p>本ツールは非公式です。利用前に上部の「注意（使用上の注意）」をご確認ください。</p><p>不具合・改善要望はXの <a href="https://x.com/tukugame2943" target="_blank" rel="noopener noreferrer">@tukugame2943</a> へDMでご連絡ください。端末・ブラウザ・発生した画面を添えていただけると確認しやすくなります。</p></div>
+        <div class="lv-guide-content"><p>右上の「メニュー」→「ログイン・新規登録」からメールアドレスと8文字以上のパスワードで新規登録し、届いた認証メールの案内に従ってください。ログインして保存したクラウドデッキは、別端末でも同じアカウントから読み込めます。</p><p>ログイン前に端末保存したデッキは、「デッキ編集」→「その他」→「バックアップ・端末データ移行」から移行できます。バックアップの保存・復元機能もあります。重要なデッキは定期的に控えを残してください。</p><p>本ツールは非公式です。利用前に右上の「メニュー」→「使用上の注意」をご確認ください。</p><p>不具合・改善要望はXの <a href="https://x.com/tukugame2943" target="_blank" rel="noopener noreferrer">@tukugame2943</a> へDMでご連絡ください。端末・ブラウザ・発生した画面を添えていただけると確認しやすくなります。</p></div>
       </details>
     </div>
   </dialog>
@@ -456,35 +467,48 @@
   </dialog>
   <script>
   (() => {
-    const dialog = document.getElementById("lv-usage-dialog");
-    const trigger = document.getElementById("lv-usage-button");
-    const close = document.getElementById("lv-usage-close");
-    trigger.addEventListener("click", () => {
+    const menu = document.getElementById("lv-site-menu");
+    const menuTitle = document.getElementById("lv-menu-title");
+    function closeMenu() {
       const account = document.getElementById("loveca-auth");
       if (account) account.open = false;
-      if (!dialog.open) dialog.showModal();
+      menu.open = false;
+    }
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) {
+        const account = document.getElementById("loveca-auth");
+        if (account) account.open = false;
+      }
     });
-    close.addEventListener("click", () => dialog.close());
-    dialog.addEventListener("click", event => {
-      if (event.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+    document.addEventListener("click", event => {
+      if (menu.open && !menu.contains(event.target)) closeMenu();
     });
-    dialog.addEventListener("close", () => trigger.focus({preventScroll: true}));
-    const settings = document.getElementById("lv-settings-dialog");
-    const settingsTrigger = document.getElementById("lv-settings-button");
-    settingsTrigger.addEventListener("click", () => {
-      const account = document.getElementById("loveca-auth");
-      if (account) account.open = false;
-      if (!settings.open) settings.showModal();
+    menu.addEventListener("keydown", event => {
+      if (event.key === "Escape" && menu.open) {
+        event.preventDefault();
+        closeMenu();
+        menuTitle.focus({preventScroll: true});
+      }
     });
-    document.getElementById("lv-settings-close").addEventListener("click", () => settings.close());
-    settings.addEventListener("click", event => {
-      if (event.target !== settings) return;
-      const r = settings.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) settings.close();
-    });
-    settings.addEventListener("close", () => settingsTrigger.focus({preventScroll: true}));
+    function bindDialog(name, triggerId) {
+      const dialog = document.getElementById("lv-" + name + "-dialog");
+      document.getElementById(triggerId).addEventListener("click", () => {
+        // Restore focus to the visible menu when the dialog is dismissed.
+        closeMenu();
+        menuTitle.focus({preventScroll: true});
+        if (!dialog.open) dialog.showModal();
+      });
+      document.getElementById("lv-" + name + "-close").addEventListener("click", () => dialog.close());
+      dialog.addEventListener("click", event => {
+        if (event.target !== dialog) return;
+        const r = dialog.getBoundingClientRect();
+        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+      });
+      dialog.addEventListener("close", () => menuTitle.focus({preventScroll: true}));
+    }
+    bindDialog("usage", "lv-usage-button");
+    bindDialog("settings", "lv-settings-button");
+    bindDialog("guide", "la-guide");
   })();
   </script>
   <main>
@@ -3975,7 +3999,7 @@ const validDecks = obj =>
   const panel = document.createElement("details");
   panel.id = "loveca-auth";
   panel.innerHTML = `
-    <summary id="la-title" aria-label="ログイン・新規登録">ログイン</summary>
+    <summary id="la-title" aria-label="ログイン・新規登録">ログイン・新規登録</summary>
     <div class="lv-account-menu">
     <p id="la-status" role="status">接続確認中…</p>
 
@@ -4009,32 +4033,9 @@ const validDecks = obj =>
         minlength="8" required>
       <button type="submit">パスワードを変更</button>
     </form>
-    <button type="button" id="la-guide" aria-haspopup="dialog" aria-controls="lv-guide-dialog"><span>使い方ガイド</span><span aria-hidden="true">›</span></button>
     </div>`;
 
-  document.getElementById("lv-header-actions").append(panel);
-  const guide = document.getElementById("lv-guide-dialog");
-  const guideTrigger = panel.querySelector("#la-guide");
-  guideTrigger.addEventListener("click", () => {
-    panel.open = false;
-    if (!guide.open) guide.showModal();
-  });
-  document.getElementById("lv-guide-close").addEventListener("click", () => guide.close());
-  guide.addEventListener("click", event => {
-    if (event.target !== guide) return;
-    const r = guide.getBoundingClientRect();
-    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) guide.close();
-  });
-  guide.addEventListener("close", () => panel.querySelector("#la-title").focus({preventScroll:true}));
-  document.addEventListener("click", event => {
-    if (panel.open && !panel.contains(event.target)) panel.open = false;
-  });
-  panel.addEventListener("keydown", event => {
-    if (event.key === "Escape" && panel.open) {
-      panel.open = false;
-      document.getElementById("la-title").focus();
-    }
-  });
+  document.getElementById("lv-menu-account-slot").append(panel);
 
   const el = id => document.getElementById("la-" + id);
   const say = value => el("status").textContent = value;
@@ -4064,11 +4065,12 @@ const validDecks = obj =>
     el("user").hidden = !session || recovering;
     el("recovery").hidden = !recovering;
 
-    el("title").textContent = session ? "アカウント" : "ログイン";
+    el("title").textContent = session ? "アカウント" : "ログイン・新規登録";
     el("title").dataset.signedIn = String(!!session);
     el("title").setAttribute("aria-label", session ? "アカウント（ログイン中）" : "ログイン・新規登録");
 
     if (recovering) {
+      document.getElementById("lv-site-menu").open = true;
       panel.open = true;
       say("新しいパスワードを設定してください。");
     } else {
