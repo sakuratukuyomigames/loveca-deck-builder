@@ -2275,11 +2275,12 @@ function lvEffectText(card) {
 
 // 基本ハートは表示時だけ色付きの文字記号にする。検索用の原文は変更しない。
 const lvEffectHeartColors = {
+  "00": ["無色", "#777777"],
   "01": ["桃", "#d72879"], "02": ["赤", "#d62230"],
   "03": ["黄", "#b58700"], "04": ["緑", "#198c40"],
   "05": ["青", "#008dbb"], "06": ["紫", "#8232a0"]
 };
-const lvEffectHeartPattern = /[\[［](?:heart_?(0[1-6])|([桃赤黄緑青紫])ハート)[\]］]/gi;
+const lvEffectHeartPattern = /[\[［](?:heart_?(0[0-6]|0)|([桃赤黄緑青紫]|無色|無)ハート)[\]］]/gi;
 
 function lvAppendEffectText(container, text) {
   const value = String(text || "");
@@ -2288,8 +2289,8 @@ function lvAppendEffectText(container, text) {
     if (match.index > start) {
       container.append(document.createTextNode(value.slice(start, match.index)));
     }
-    const info = match[1] ? lvEffectHeartColors[match[1]] :
-      Object.values(lvEffectHeartColors).find(entry => entry[0] === match[2]);
+    const info = match[1] ? lvEffectHeartColors[match[1].padStart(2, "0")] :
+      Object.values(lvEffectHeartColors).find(entry => entry[0] === (match[2] === "無" ? "無色" : match[2]));
     const heart = document.createElement("span");
     heart.className = "lv-effect-heart";
     heart.style.color = info[1];
