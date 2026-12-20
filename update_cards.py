@@ -322,7 +322,13 @@ def lv_stat_effect_categories(raw):
 
 def lv_search_hearts(sample, kind):
     result = {"raw": sample.get("heart")}
-    if kind == "メンバー":
+    if kind == "ライブ":
+        result["search_stats"] = {
+            "version": 1,
+            "total": lv_member_heart_total(sample),
+            "effect_categories": [],
+        }
+    elif kind == "メンバー":
         blade_count = as_number(sample.get("attack"))
         heart_count = lv_member_heart_total(sample)
         result["search_stats"] = {
@@ -478,6 +484,7 @@ def main():
     print("LIVE ICONS:", sum(c["blade_hearts"].get("verified") is True for c in lives), "/", len(lives), flush=True)
     print("MEMBER ICONS:", sum(c["blade_hearts"].get("verified") is True for c in members), "/", len(members), flush=True)
     print("MEMBER STATS:", sum(c["hearts"]["search_stats"]["total"] is not None for c in members), "/", len(members), flush=True)
+    print("LIVE STATS:", sum(c["hearts"]["search_stats"]["total"] is not None for c in lives), "/", len(lives), flush=True)
     print("DETAIL ATTEMPTS:", len(details), flush=True)
     print("PRODUCT NAMES:", sum(bool(c["colors"]["source_product"].get("name")) for c in converted_cards), "/", len(converted_cards), flush=True)
     print("PRODUCT RELEASE DATES:", sum(bool(c["colors"]["source_product"].get("release_date")) for c in converted_cards), "/", len(converted_cards), flush=True)
