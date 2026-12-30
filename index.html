@@ -5805,14 +5805,14 @@ item.append(title, updated, preview, actions);
 const floatingNav = document.createElement("div");
 
 floatingNav.style.cssText =
-  "position:fixed;right:12px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:1000;display:none;flex-direction:column;align-items:flex-end;gap:8px;";
+  "position:fixed;left:max(12px, env(safe-area-inset-left));right:max(12px, env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));z-index:1000;display:none;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none;";
 
 const topButton = document.createElement("button");
 topButton.type = "button";
 topButton.textContent = "↑ 一番上へ";
 
 topButton.style.cssText =
-  "background:white;color:#333;border:1px solid #ddd;border-radius:24px;padding:10px 16px;font-size:13px;font-weight:bold;box-shadow:0 2px 8px #0002;";
+  "background:white;color:#333;border:1px solid #ddd;border-radius:24px;padding:10px 16px;font-size:13px;font-weight:bold;box-shadow:0 2px 8px #0002;align-self:flex-end;pointer-events:auto;";
 
 topButton.onclick = () => {
   window.scrollTo({
@@ -5826,7 +5826,7 @@ editButton.type = "button";
 editButton.textContent = "デッキ編集へ →";
 
 editButton.style.cssText =
-  "background:#ec4899;color:white;border:none;border-radius:24px;padding:12px 18px;font-size:14px;font-weight:bold;box-shadow:0 2px 8px #0002;";
+  "background:#ec4899;color:white;border:none;border-radius:24px;padding:12px 18px;font-size:14px;font-weight:bold;box-shadow:0 2px 8px #0002;align-self:flex-start;pointer-events:auto;";
 
 let searchScrollY = 0;
 
