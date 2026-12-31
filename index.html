@@ -419,7 +419,7 @@
       </details>
       <details class="lv-guide-section">
         <summary>カード詳細・採用枚数の変更</summary>
-        <div class="lv-guide-content"><p>検索結果のカードをタップすると、カード画像、コストやハートなどの情報、効果テキスト、採用枚数が確認できます。効果テキストはタップして開閉できます。別イラスト・レアリティがある場合は下部から確認できます。</p><ul><li>採用枚数の数字をタップすると、その枚数に変更できます。</li><li>検索結果には現在の採用枚数が表示されます。</li><li>詳細画面を開かず枚数を変更したい場合は、右上の「メニュー」→「設定」→「枚数変更方法」→「検索結果から直接変更（＋／−）」を選びます。従来の詳細画面でも変更できます。</li></ul><p class="lv-guide-note">設定は端末ごとに保存されます。</p></div>
+        <div class="lv-guide-content"><p>検索結果のカードをタップすると、カード画像、コストやハートなどの情報、効果テキスト、採用枚数が確認できます。効果テキストはタップして開閉できます。別イラスト・レアリティがある場合は下部から確認できます。左右にスワイプするか、上部の矢印で、検索結果やデッキ編集の一覧に沿って前後のカードへ移動できます。</p><ul><li>採用枚数の数字をタップすると、その枚数に変更できます。</li><li>検索結果には現在の採用枚数が表示されます。</li><li>詳細画面を開かず枚数を変更したい場合は、右上の「メニュー」→「設定」→「枚数変更方法」→「検索結果から直接変更（＋／−）」を選びます。従来の詳細画面でも変更できます。</li></ul><p class="lv-guide-note">設定は端末ごとに保存されます。</p></div>
       </details>
       <details class="lv-guide-section">
         <summary>デッキ編集・ラブカポイント</summary>
@@ -1254,6 +1254,34 @@
     border: 1px solid #d6d9e0;
     border-radius: 10px;
   }
+  .lv-card-detail-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .lv-card-detail-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .lv-card-detail-step {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 9px;
+    border: 1px solid #d6d9e0;
+    border-radius: 10px;
+    background: #f3f4f6;
+    color: #a82064;
+    font-size: 22px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .lv-card-detail-step:disabled { color: #9ca3af; opacity: .5; cursor: default; }
+  .lv-card-detail-position { font-size: 12px; color: #555; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .lv-card-detail-title { margin: 14px 0 8px; font-size: 24px; overflow-wrap: anywhere; }
   .lv-card-detail-info { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
   .lv-card-variants { margin-top: 20px; padding: 16px 0 8px; border-top: 1px solid #e5e7eb; }
@@ -2191,6 +2219,7 @@ const sortedEntries = [...counts.values()].sort((a, b) => {
 });
 
 let previousType = null;
+const detailSequence = sortedEntries.map(entry => entry.card);
 
 for (const { card, count } of sortedEntries) {
   const currentType = card.card_type;
@@ -2223,7 +2252,7 @@ image.style.borderRadius = "6px";
 image.style.marginBottom = "6px";
 image.style.cursor = "pointer";
 image.addEventListener("click", () => {
-  showCardDetail(card);
+  showCardDetail(card, null, detailSequence);
 });
 item.append(image);
 item.style.padding = "0";
@@ -2952,7 +2981,7 @@ return matchesKind && matchesKeyword && matchesCost && matchesBlade && matchesHe
         element.dataset.lvCardNumber = card.card_number || "";
         element.dataset.lvCardType = card.card_type || "";
 element.addEventListener("click", () => {
-  showCardDetail(card);
+  showCardDetail(card, null, lvFilteredCards);
 });
         const number = document.createElement("div");
         number.className = "number";
@@ -3269,11 +3298,56 @@ document.getElementById("lv-pr-month-filter").addEventListener("change", () => {
   }
   renderCards();
 });
-function showCardDetail(card, originCard = null) {
+function showCardDetail(card, originCard = null, navigationCards = []) {
   const modal = document.createElement("div");
-
+  modal.className = "lv-card-detail-modal";
   modal.style.cssText =
-    "position:fixed;inset:0;background:#fff;z-index:9999;overflow:auto;padding:16px;";
+    "position:fixed;inset:0;background:#fff;z-index:9999;overflow:auto;padding:16px;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;";
+
+  // Keep the original filtered/sorted result order, including not-yet-rendered results.
+  const exactIndex = navigationCards.findIndex(item => item.card_number === card.card_number);
+  const position = exactIndex >= 0 ? exactIndex : originCard ?
+    navigationCards.findIndex(item => item.card_number === originCard.card_number) : -1;
+  const canNavigate = position >= 0 && navigationCards.length > 1;
+
+  function moveCard(direction) {
+    if (!canNavigate || !modal.isConnected) return;
+    const next = navigationCards[position + direction];
+    if (!next) return;
+    modal.remove();
+    // A fresh detail view starts at the top and uses the latest deck quantities.
+    showCardDetail(next, null, navigationCards);
+  }
+
+  // Only intentional horizontal touch/pen gestures outside controls change cards.
+  if (canNavigate) {
+    let swipe = null;
+    modal.addEventListener("pointerdown", event => {
+      if (!event.isPrimary) { swipe = null; return; }
+      if (!["touch", "pen"].includes(event.pointerType) ||
+          event.target.closest("button, a, input, select, textarea, label, summary, [contenteditable], [role=button]")) {
+        swipe = null;
+        return;
+      }
+      swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    modal.addEventListener("pointermove", event => {
+      if (!swipe || event.pointerId !== swipe.id) return;
+      const dx = Math.abs(event.clientX - swipe.x);
+      const dy = Math.abs(event.clientY - swipe.y);
+      if (dy > 24 && dy > dx) swipe = null;
+    });
+    modal.addEventListener("pointercancel", () => { swipe = null; });
+    modal.addEventListener("pointerup", event => {
+      if (!swipe || event.pointerId !== swipe.id) return;
+      const dx = event.clientX - swipe.x;
+      const dy = event.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        moveCard(dx < 0 ? 1 : -1);
+      }
+    });
+  }
 
   const close = document.createElement("button");
   close.type = "button";
@@ -3281,8 +3355,35 @@ function showCardDetail(card, originCard = null) {
   close.textContent = "← 戻る";
   close.onclick = () => {
     modal.remove();
-    if (originCard) showCardDetail(originCard);
+    if (originCard) showCardDetail(originCard, null, navigationCards);
   };
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "lv-card-detail-toolbar";
+  toolbar.append(close);
+  if (canNavigate) {
+    const nav = document.createElement("div");
+    nav.className = "lv-card-detail-nav";
+    nav.setAttribute("role", "group");
+    nav.setAttribute("aria-label", "前後のカードへ移動");
+    const makeStep = (direction, symbol, label, disabled) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "lv-card-detail-step";
+      button.textContent = symbol;
+      button.setAttribute("aria-label", label);
+      button.disabled = disabled;
+      button.onclick = () => moveCard(direction);
+      return button;
+    };
+    const counter = document.createElement("span");
+    counter.className = "lv-card-detail-position";
+    counter.textContent = (position + 1) + " / " + navigationCards.length;
+    counter.setAttribute("aria-label", navigationCards.length + "件中" + (position + 1) + "件目");
+    nav.append(makeStep(-1, "‹", "前のカード", position === 0),
+      counter, makeStep(1, "›", "次のカード", position === navigationCards.length - 1));
+    toolbar.append(nav);
+  }
 
   const title = document.createElement("h2");
   title.className = "lv-card-detail-title";
@@ -3290,6 +3391,8 @@ function showCardDetail(card, originCard = null) {
 
   const image = document.createElement("img");
   image.src = "https://llofficial-cardgame.com/wordpress/wp-content/images/cardlist/" + card.image_url;
+  image.alt = card.name || "カード画像";
+  image.draggable = false;
   image.style.cssText =
     "width:60%;max-width:240px;max-height:35vh;object-fit:contain;display:block;margin:10px auto 12px;";
 
@@ -3392,7 +3495,7 @@ updateQuantity();
     (card.effect_text == null ? "効果テキスト未取得" : "効果テキストなし"));
   effect.append(effectTitle, effectBody);
 
-  modal.append(close, title, image, info, quantity, effect);
+  modal.append(toolbar, title, image, info, quantity, effect);
 
   // Use the same card-number base as the existing four-copy deck limit.
   const baseNumber = number => String(number || "").replace(/-[^-]+$/, "");
@@ -3435,7 +3538,7 @@ updateQuantity();
       button.onclick = () => {
         modal.remove();
         const original = originCard || card;
-        showCardDetail(variant, variant.card_number === original.card_number ? null : original);
+        showCardDetail(variant, variant.card_number === original.card_number ? null : original, navigationCards);
       };
       grid.append(button);
     }
